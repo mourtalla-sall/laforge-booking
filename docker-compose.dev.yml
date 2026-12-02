@@ -1,0 +1,16 @@
+services:
+  db:
+    image: postgres:16
+    container_name: booking-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: Sall2003
+      POSTGRES_DB: bookingLaforge
+    ports:
+      - "5434:5432"
+    volumes:
+      - booking_pgdata:/var/lib/postgresql/data
+
+volumes:
+  booking_pgdata:
