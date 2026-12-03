@@ -73,7 +73,7 @@ export default function BookingSection() {
 }
 ```
 
-`privacyUrl` est obligatoire. Pour masquer le composant sur un site, configure `enabled: false`. Les exemples des modes Cal.com et Payload ci-dessous décrivent l’API cible ; ils ne sont pas encore exécutables avec les providers présents dans le dépôt.
+`privacyUrl` est obligatoire. Pour masquer le composant sur un site, configure `enabled: false`. Les modes Demande et Cal.com sont disponibles ; le mode Payload reste à développer.
 
 ## Exemples de configuration client
 
@@ -106,9 +106,12 @@ const coachBooking = {
     calLink: "coach/exemple",
     display: "inline", // ou "popup"
     buttonLabel: "Choisir un créneau",
+    // origin: "https://cal.example.com", // facultatif, pour une instance personnalisée
   },
 };
 ```
+
+Remplace `coach/exemple` par le lien public de ton événement Cal.com. Le mode `inline` affiche le calendrier dans le composant ; le mode `popup` ne charge le script Cal.com qu’au clic. L’option `origin` est facultative et sert aux instances Cal.com personnalisées. `onEvent` peut recevoir les événements `open`, `success` et `error`.
 
 ### Artisan — réservation native Payload
 

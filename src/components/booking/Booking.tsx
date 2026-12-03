@@ -4,6 +4,7 @@ import { useId, type CSSProperties } from "react";
 import "./booking.css";
 import type { BookingConfig, RequestConfig } from "./types";
 import RequestProvider from "./providers/RequestProvider";
+import CalcomProvider from "./providers/CalcomProvider";
 
 export type { BookingConfig } from "./types";
 
@@ -64,11 +65,15 @@ export default function Booking({ config }: { config: BookingConfig }) {
           <div className="booking__body">
             {config.provider === "request" && config.request ? (
               <RequestProvider config={config as BookingConfig & { request: RequestConfig }} />
+            ) : config.provider === "calcom" && config.calcom ? (
+              <CalcomProvider config={config.calcom} onEvent={config.onEvent} />
             ) : (
               <p role="alert" className="booking__banner booking__banner--error">
                 {config.provider === "request"
                   ? "Configuration manquante : l’objet « request » est obligatoire en mode Demande."
-                  : `Le mode « ${config.provider} » sera ajouté dans une prochaine étape.`}
+                  : config.provider === "calcom"
+                    ? "Configuration manquante : l’objet « calcom » est obligatoire pour ce mode."
+                    : `Le mode « ${config.provider} » sera ajouté dans une prochaine étape.`}
               </p>
             )}
           </div>

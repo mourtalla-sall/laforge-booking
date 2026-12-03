@@ -33,6 +33,11 @@ export type CalcomConfig = {
   origin?: string;
   display: "inline" | "popup";
   buttonLabel?: string;
+  namespace?: string;
+  forwardQueryParams?: boolean;
+  layout?: "month_view" | "week_view" | "column_view";
+  hideEventTypeDetails?: boolean;
+  useSlotsViewOnSmallScreen?: boolean;
 };
 
 export type PayloadConfig = {
