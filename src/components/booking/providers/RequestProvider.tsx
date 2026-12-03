@@ -3,12 +3,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Matcher } from "react-day-picker";
 import type { BookingConfig, BookingEvent, BookingPayload, RequestConfig } from "../types";
-import type { FormValues } from ".././lib/validation";
-import { addDays, formatLong, startOfDay, toISODate } from ".././lib/dates";
+import type { FormValues } from "../lib/validation";
+import { addDays, formatLong, startOfDay, toISODate } from "../lib/dates";
 import Stepper from "../../shared/Stepper";
 import ServiceStep from "../../shared/ServiceStep";
 import DateStep from "../../shared/DateStep";
 import DetailsStep from "../../shared/DetailsStep";
+
 
 type Props = { config: BookingConfig & { request: RequestConfig } };
 type FlowStep = "service" | "date" | "details";
