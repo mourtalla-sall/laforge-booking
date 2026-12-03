@@ -1,67 +1,165 @@
-# Payload Blank Template
+# La Forge — module de réservation
 
-This template comes configured with the bare minimum to get started on anything you need.
+Guide rapide pour installer le projet sur un nouvel ordinateur.
 
-## Quick start
+## Prérequis
 
-This template can be deployed directly from our Cloud hosting and it will setup MongoDB and cloud S3 object storage for media.
+- Node.js `22.23.5+`, `24.22.3+` ou `26.13.1+`.
+- pnpm version `9`, `10` ou `11`.
+- Docker Desktop démarré.
 
-## Quick Start - local setup
+## Installation
 
-To spin up this template locally, follow these steps:
+Dans un terminal :
 
-### Clone
+```powershell
+git clone <URL_DU_DEPOT>
+cd <DOSSIER_DU_PROJET>
+pnpm install
+docker compose -f docker-compose.dev.yml up -d
+Copy-Item .env.example .env
+```
 
-After you click the `Deploy` button above, you'll want to have standalone copy of this repo on your machine. If you've already cloned this repo, skip to [Development](#development).
+Ouvre ensuite `.env` et vérifie ces variables :
 
-### Development
+```dotenv
+DATABASE_URL=postgres://postgres:<mot-de-passe-postgres>@localhost:5434/bookingLaforge
+PAYLOAD_SECRET=<secret-aleatoire>
+```
 
-1. First [clone the repo](#clone) if you have not done so already
-2. `cd my-project && cp .env.example .env` to copy the example environment variables. You'll need to add the `MONGODB_URL` from your Cloud project to your `.env` if you want to use S3 storage and the MongoDB database that was created for you.
+Remplace les valeurs entre chevrons. Le mot de passe doit être le même que dans `docker-compose.dev.yml`. Le code attend `DATABASE_URL` (et non `DATABASE_URI`). Ne partage pas ton fichier `.env`.
 
-3. `pnpm install && pnpm dev` to install dependencies and start the dev server
-4. open `http://localhost:3000` to open the app in your browser
+Démarre le site :
 
-That's it! Changes made in `./src` will be reflected in your app. Follow the on-screen instructions to login and create your first admin user. Then check out [Production](#production) once you're ready to build and serve your app, and [Deployment](#deployment) when you're ready to go live.
+```powershell
+pnpm dev
+```
 
-#### Docker (Optional)
+- Site : [http://localhost:3000](http://localhost:3000)
+- Démonstration du module : [http://localhost:3000/demo](http://localhost:3000/demo)
+- Administration Payload : [http://localhost:3000/admin](http://localhost:3000/admin)
 
-If you prefer to use Docker for local development instead of a local MongoDB instance, the provided docker-compose.yml file can be used.
+La démo configure le provider `request`, mais son endpoint est volontairement un exemple : configure un webhook accessible avant de tester un envoi réel.
 
-To do so, follow these steps:
+## Utilisation du composant
 
-- Modify the `MONGODB_URL` in your `.env` file to `mongodb://127.0.0.1/<dbname>`
-- Modify the `docker-compose.yml` file's `MONGODB_URL` to match the above `<dbname>`
-- Run `docker-compose up` to start the database, optionally pass `-d` to run in the background.
+```tsx
+import Booking from "@/components/booking/Booking";
 
-## How it works
+export default function BookingSection() {
+  return (
+    <Booking
+      config={{
+        provider: "request",
+        title: "Prendre rendez-vous",
+        privacyUrl: "/confidentialite",
+        services: [
+          { id: "consultation", label: "Consultation découverte", duration: 30 },
+        ],
+        request: {
+          endpoint: "https://example.com/webhook/booking",
+          slots: ["09:00", "10:00", "14:00", "15:00"],
+          closedDays: [0],
+          minDelayDays: 1,
+          maxDelayDays: 60,
+        },
+        theme: {
+          primary: "#1f4e4a",
+          radius: "12px",
+        },
+      }}
+    />
+  );
+}
+```
 
-The Payload config is tailored specifically to the needs of most websites. It is pre-configured in the following ways:
+`privacyUrl` est obligatoire. Pour masquer le composant sur un site, configure `enabled: false`. Les exemples des modes Cal.com et Payload ci-dessous décrivent l’API cible ; ils ne sont pas encore exécutables avec les providers présents dans le dépôt.
 
-### Collections
+## Exemples de configuration client
 
-See the [Collections](https://payloadcms.com/docs/configuration/collections) docs for details on how to extend this functionality.
+### Restaurant — demande de réservation
 
-- #### Users (Authentication)
+```ts
+const restaurantBooking = {
+  provider: "request",
+  title: "Réserver une table",
+  privacyUrl: "/politique-de-confidentialite",
+  services: [{ id: "table", label: "Réservation de table" }],
+  request: {
+    endpoint: "https://example.com/webhook/reservation-restaurant",
+    slots: ["12:00", "12:30", "19:00", "19:30"],
+    closedDays: [1],
+    minDelayDays: 0,
+    maxDelayDays: 30,
+  },
+};
+```
 
-  Users are auth-enabled collections that have access to the admin panel.
+### Coach — agenda Cal.com
 
-  For additional help, see the official [Auth Example](https://github.com/payloadcms/payload/tree/3.x/examples/auth) or the [Authentication](https://payloadcms.com/docs/authentication/overview#authentication-overview) docs.
+```ts
+const coachBooking = {
+  provider: "calcom",
+  title: "Réserver une séance",
+  privacyUrl: "/confidentialite",
+  calcom: {
+    calLink: "coach/exemple",
+    display: "inline", // ou "popup"
+    buttonLabel: "Choisir un créneau",
+  },
+};
+```
 
-- #### Media
+### Artisan — réservation native Payload
 
-  This is the uploads enabled collection. It features pre-configured sizes, focal point and manual resizing to help you manage your pictures.
+```ts
+const artisanBooking = {
+  provider: "payload",
+  title: "Demander une intervention",
+  privacyUrl: "/confidentialite",
+  payload: {
+    apiBase: "/api/booking",
+    autoConfirm: false,
+  },
+};
+```
 
-### Docker
+En mode Payload, les prestations, horaires et capacités devront être gérés dans l’administration Payload. Le plugin étant à développer, ce mode ne doit pas encore être activé sur un site réel.
 
-Alternatively, you can use [Docker](https://www.docker.com) to spin up this template locally. To do so, follow these steps:
+## Scripts disponibles
 
-1. Follow [steps 1 and 2 from above](#development), the docker-compose file will automatically use the `.env` file in your project root
-1. Next run `docker-compose up`
-1. Follow [steps 4 and 5 from above](#development) to login and create your first admin user
+```powershell
+docker compose -f docker-compose.dev.yml down
+```
 
-That's it! The Docker instance will help you get up and running quickly while also standardizing the development environment across your teams.
+## Commandes utiles
 
-## Questions
+```powershell
+pnpm exec playwright install chromium
+```
 
-If you have any issues or questions, reach out to us on [Discord](https://discord.com/invite/payload) or start a [GitHub discussion](https://github.com/payloadcms/payload/discussions).
+## Contrat JSON du mode Demande
+
+Le provider `request` envoie un `POST` JSON vers `request.endpoint`. Le succès du navigateur dépend d’une réponse HTTP `2xx`.
+
+```json
+{
+  "site": "restaurant-exemple.fr",
+  "service": "table",
+  "date": "2027-01-14",
+  "slot": "19:00",
+  "name": "Marie Martin",
+  "email": "marie@example.com",
+  "phone": "0600000000",
+  "message": "",
+  "extra": {},
+  "consent": true,
+  "submittedAt": "2027-01-10T09:12:00.000Z"
+}
+```
+
+Ce mode crée une **demande**, pas une réservation confirmée : le créneau n’est pas bloqué et le client doit confirmer manuellement. Le webhook doit effectuer ses propres contrôles et appliquer l’anti-spam côté serveur.
+
+## Documentation de référence
+
+Le périmètre fonctionnel et les critères de recette sont définis dans le document « Spec : module de réservation pour les sites vitrines La Forge ».

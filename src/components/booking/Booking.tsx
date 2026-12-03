@@ -3,7 +3,7 @@
 import { useId, type CSSProperties } from "react";
 import "./booking.css";
 import type { BookingConfig, RequestConfig } from "./types";
-import RequestProvider from "././providers/RequestProvider";
+import RequestProvider from "./providers/RequestProvider";
 
 export type { BookingConfig } from "./types";
 
