@@ -29,6 +29,22 @@ PAYLOAD_SECRET=<secret-aleatoire>
 
 Remplace les valeurs entre chevrons. Le mot de passe doit être le même que dans `docker-compose.dev.yml`. Le code attend `DATABASE_URL` (et non `DATABASE_URI`). Ne partage pas ton fichier `.env`.
 
+### Envoi des e-mails de réservation avec Gmail
+
+L'adaptateur SMTP Gmail utilise l'adresse de `SMTP_USER` comme expéditeur et `Colcom` comme nom affiché. Il s'active lorsque `SMTP_USER` et `SMTP_PASS` sont renseignés. Pour l'utiliser, crée un mot de passe d'application Google (la validation en deux étapes doit être activée), puis ajoute-le dans `SMTP_PASS`. N'utilise pas le mot de passe normal du compte.
+
+Ajoute ces variables dans `.env` en local et dans les variables secrètes de l'hébergeur en production :
+
+```dotenv
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USER=<adresse-gmail>
+SMTP_PASS=<mot-de-passe-d-application-google>
+SMTP_FROM_NAME=Colcom
+```
+
+Ne partage pas et ne committe jamais le mot de passe d'application. L'utilisation d'une adresse Gmail personnelle ne garantit pas la réception en boîte principale ; pour une meilleure délivrabilité et une identité d'expéditeur liée à Colcom, utilise une adresse du domaine de l'entreprise avec SPF, DKIM et DMARC configurés.
+
 Démarre le site :
 
 ```powershell
@@ -74,6 +90,12 @@ export default function BookingSection() {
 ```
 
 `privacyUrl` est obligatoire. Pour masquer le composant sur un site, configure `enabled: false`. Les modes Demande et Cal.com sont disponibles ; le mode Payload reste à développer.
+
+Dans l’administration Payload, le global **Réservation** permet aussi de gérer les formulaires intégrés : **Formulaire de démonstration activé** contrôle `/` et `/demo`, et **Formulaire Cal.com activé** contrôle `/demo/calcom`. Ces deux cases sont indépendantes ; le commutateur général **Module de réservation activé** désactive les deux ainsi que les routes Payload. Désactiver l’intégration Cal.com sur le site ne désactive pas l’événement Cal.com lui-même.
+
+En développement, Payload synchronise le schéma au démarrage. La migration enregistrée est utilisée en production via `prodMigrations`.
+
+Les demandes Payload restent en attente jusqu’à validation manuelle. L’admin reçoit un e-mail lui demandant de traiter la demande sous 24 h ; le client reçoit le délai annoncé, puis un e-mail de confirmation lorsque l’admin choisit le statut **Confirmée**. Le délai de 24 h est un engagement de traitement, sans rappel ni annulation automatique.
 
 ## Exemples de configuration client
 

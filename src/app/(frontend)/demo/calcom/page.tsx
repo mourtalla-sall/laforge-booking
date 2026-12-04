@@ -1,4 +1,5 @@
 import Booking, { type BookingConfig } from "@/components/booking/Booking";
+import { getBookingFormEnabled } from "@/plugins/booking/formSettings";
 
 const config: BookingConfig = {
   provider: "calcom",
@@ -17,10 +18,14 @@ const config: BookingConfig = {
   },
 };
 
-export default function CalcomDemoPage() {
+export const dynamic = "force-dynamic";
+
+export default async function CalcomDemoPage() {
+  const enabled = await getBookingFormEnabled("calcomDemoEnabled");
+
   return (
     <main style={{ padding: "48px 16px", background: "#f5f8fc", minHeight: "100vh" }}>
-      <Booking config={config} />
+      <Booking config={{ ...config, enabled }} />
     </main>
   );
 }

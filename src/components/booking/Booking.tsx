@@ -1,20 +1,31 @@
 "use client";
 
-import { useId, type CSSProperties } from "react";
+import { useId, useState, type CSSProperties } from "react";
 import "./booking.css";
 import type { BookingConfig, RequestConfig } from "./types";
 import RequestProvider from "./providers/RequestProvider";
 import CalcomProvider from "./providers/CalcomProvider";
+import PayloadProvider from "./providers/PayloadProvider";
+import type { PayloadBookingSettings } from "@/plugins/booking/types";
 
 export type { BookingConfig } from "./types";
 
 export default function Booking({ config }: { config: BookingConfig }) {
   const titleId = useId();
+  const [payloadSettings, setPayloadSettings] = useState<PayloadBookingSettings>();
 
   // Module désactivé pour ce site : rien n'est affiché
   if (config.enabled === false) return null;
 
-  const t = config.theme ?? {};
+  const t = {
+    ...config.theme,
+    primary: payloadSettings?.theme?.primary ?? config.theme?.primary,
+    onPrimary: payloadSettings?.theme?.onPrimary ?? config.theme?.onPrimary,
+    background: payloadSettings?.theme?.background ?? config.theme?.background,
+    text: payloadSettings?.theme?.text ?? config.theme?.text,
+    radius: payloadSettings?.theme?.radius ?? config.theme?.radius,
+    font: payloadSettings?.theme?.font ?? config.theme?.font,
+  };
   const layout = config.layout ?? {};
 
   // Variables libres : seules les clés --booking-* sont acceptées
@@ -41,6 +52,7 @@ export default function Booking({ config }: { config: BookingConfig }) {
       className={["booking", config.className].filter(Boolean).join(" ")}
       style={style}
       data-variant={split ? "split" : "card"}
+      data-provider={config.provider}
       data-image-side={layout.imageSide ?? "left"}
       aria-labelledby={titleId}
     >
@@ -59,7 +71,9 @@ export default function Booking({ config }: { config: BookingConfig }) {
 
         <div className="booking__panel">
           <h2 id={titleId} className="booking__title">
-            {config.title ?? "Prendre rendez-vous"}
+            {config.provider === "payload"
+              ? payloadSettings?.title || config.title || "Prendre rendez-vous"
+              : config.title ?? "Prendre rendez-vous"}
           </h2>
 
           <div className="booking__body">
@@ -67,13 +81,21 @@ export default function Booking({ config }: { config: BookingConfig }) {
               <RequestProvider config={config as BookingConfig & { request: RequestConfig }} />
             ) : config.provider === "calcom" && config.calcom ? (
               <CalcomProvider config={config.calcom} onEvent={config.onEvent} />
+            ) : config.provider === "payload" && config.payload ? (
+              <PayloadProvider
+                config={config}
+                onEvent={config.onEvent}
+                onSettings={setPayloadSettings}
+              />
             ) : (
               <p role="alert" className="booking__banner booking__banner--error">
                 {config.provider === "request"
                   ? "Configuration manquante : l’objet « request » est obligatoire en mode Demande."
                   : config.provider === "calcom"
                     ? "Configuration manquante : l’objet « calcom » est obligatoire pour ce mode."
-                    : `Le mode « ${config.provider} » sera ajouté dans une prochaine étape.`}
+                    : config.provider === "payload"
+                      ? "Configuration manquante : l’objet « payload » est obligatoire pour ce mode."
+                      : `Le mode « ${config.provider} » sera ajouté dans une prochaine étape.`}
               </p>
             )}
           </div>

@@ -42,8 +42,6 @@ export type CalcomConfig = {
 
 export type PayloadConfig = {
   apiBase?: string;
-  autoConfirm?: boolean;
-  successMessage?: string;
 };
 
 /** AJOUT : mise en page. "split" = photo + carte, "card" = carte seule. */

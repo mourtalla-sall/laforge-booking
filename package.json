@@ -20,6 +20,7 @@
   "dependencies": {
     "@calcom/embed-react": "1.5.3",
     "@payloadcms/db-postgres": "3.94.2",
+    "@payloadcms/email-nodemailer": "3.94.2",
     "@payloadcms/next": "3.94.2",
     "@payloadcms/richtext-lexical": "3.94.2",
     "@payloadcms/ui": "3.94.2",

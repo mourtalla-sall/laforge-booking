@@ -1,4 +1,5 @@
 import Booking, { type BookingConfig } from "@/components/booking/Booking";
+import { getBookingFormEnabled } from "@/plugins/booking/formSettings";
 
 const config: BookingConfig = {
   provider: "request",
@@ -37,10 +38,14 @@ const config: BookingConfig = {
   theme: { primary: "#1F4E4A", radius: "12px" },
 };
 
-export default function DemoPage() {
+export const dynamic = "force-dynamic";
+
+export default async function DemoPage() {
+  const enabled = await getBookingFormEnabled("demoRequestEnabled");
+
   return (
     <main style={{ padding: "48px 16px", background: "#f5f8fc", minHeight: "100vh" }}>
-      <Booking config={config} />
+      <Booking config={{ ...config, enabled }} />
     </main>
   );
 }
