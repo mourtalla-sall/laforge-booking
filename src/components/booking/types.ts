@@ -9,6 +9,9 @@ export type BookingService = {
   description?: string;
   duration?: number; // minutes
   price?: string; // "70 €", "Gratuit"
+  paymentRequired?: boolean;
+  /** Jours réellement ouverts. Absent : seuls closedDays et les délais limitent le calendrier. */
+  schedule?: { openDays: number[]; closedDates: string[] }; // 0 = dimanche, dates AAAA-MM-JJ
 };
 
 export type ExtraField = {
@@ -20,7 +23,10 @@ export type ExtraField = {
 
 export type RequestConfig = {
   endpoint: string;
+  paymentEndpoint?: string;
   slots: string[];
+  /** Route renvoyant les créneaux libres d'une prestation et d'une date ; remplace alors `slots`. */
+  slotsEndpoint?: string;
   closedDays?: number[]; // 0 = dimanche
   minDelayDays?: number;
   maxDelayDays?: number;
@@ -33,12 +39,16 @@ export type CalcomConfig = {
   origin?: string;
   display: "inline" | "popup";
   buttonLabel?: string;
+  namespace?: string;
+  forwardQueryParams?: boolean;
+  layout?: "month_view" | "week_view" | "column_view";
+  hideEventTypeDetails?: boolean;
+  useSlotsViewOnSmallScreen?: boolean;
+  collectAppointmentDetails?: boolean;
 };
 
 export type PayloadConfig = {
   apiBase?: string;
-  autoConfirm?: boolean;
-  successMessage?: string;
 };
 
 /** AJOUT : mise en page. "split" = photo + carte, "card" = carte seule. */
@@ -81,6 +91,7 @@ export type BookingConfig = {
 };
 
 export type BookingPayload = {
+  requestToken?: string;
   site: string;
   service: string;
   date: string;
@@ -89,6 +100,8 @@ export type BookingPayload = {
   email: string;
   phone: string;
   message: string;
+  appointmentMode: "salon" | "domicile" | "visio";
+  appointmentAddress: string;
   extra: Record<string, string | number>;
   consent: boolean;
   submittedAt: string;

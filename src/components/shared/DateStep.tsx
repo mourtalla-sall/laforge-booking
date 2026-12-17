@@ -8,6 +8,7 @@ type Props = {
   date?: Date;
   slot: string;
   slots: string[];
+  slotsMessage?: string;
   disabled: Matcher[];
   startMonth: Date;
   endMonth?: Date;
@@ -16,7 +17,7 @@ type Props = {
 };
 
 export default function DateStep({
-  date, slot, slots, disabled, startMonth, endMonth, onDate, onSlot,
+  date, slot, slots, slotsMessage, disabled, startMonth, endMonth, onDate, onSlot,
 }: Props) {
   return (
     <>
@@ -37,6 +38,7 @@ export default function DateStep({
         {date && (
           <fieldset className="booking__fieldset">
             <legend className="booking__label">Créneau souhaité</legend>
+            {slotsMessage && <p className="booking__hint">{slotsMessage}</p>}
             <div className="booking__slots">
               {slots.map((s) => (
                 <label key={s} className="booking__chip" data-checked={slot === s}>

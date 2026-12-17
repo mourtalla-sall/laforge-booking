@@ -27,7 +27,7 @@
   line-height: 1.5;
   container-type: inline-size;
 }
-.booking[data-variant="split"] { max-width: 1100px; }
+.booking[data-variant="split"], .booking[data-provider="calcom"] { max-width: 1100px; }
 .booking *, .booking *::before, .booking *::after { box-sizing: inherit; }
 .booking :focus-visible { outline: 2px solid var(--booking-primary); outline-offset: 2px; }
 
@@ -172,6 +172,8 @@
 }
 .booking__btn--ghost { background: transparent; color: var(--booking-primary); }
 .booking__btn:disabled { opacity: .5; cursor: not-allowed; }
+.booking__calcom-frame { width: 100%; min-height: 560px; overflow: hidden; }
+.booking__calcom-frame > div { width: 100%; min-height: 560px; }
 .booking__spinner {
   width: 16px; height: 16px; margin-right: 8px; border: 2px solid currentColor;
   border-right-color: transparent; border-radius: 50%; animation: booking-spin .7s linear infinite;

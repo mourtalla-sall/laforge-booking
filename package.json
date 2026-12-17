@@ -18,7 +18,9 @@
     "test:int": "cross-env NODE_OPTIONS=--no-deprecation vitest run --config ./vitest.config.mts"
   },
   "dependencies": {
+    "@calcom/embed-react": "1.5.3",
     "@payloadcms/db-postgres": "3.94.2",
+    "@payloadcms/email-nodemailer": "3.94.2",
     "@payloadcms/next": "3.94.2",
     "@payloadcms/richtext-lexical": "3.94.2",
     "@payloadcms/ui": "3.94.2",
@@ -30,7 +32,8 @@
     "react": "19.2.9",
     "react-day-picker": "^10.0.2",
     "react-dom": "19.2.9",
-    "sharp": "0.35.4"
+    "sharp": "0.35.4",
+    "stripe": "^23.2.0"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",
