@@ -10,7 +10,7 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d bookingLaforge"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d booking"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -24,8 +24,20 @@ services:
       db:
         condition: service_healthy
     environment:
-      DATABASE_URI: postgres://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/booking
-      PAYLOAD_SECRET: ${PAYLOAD_SECRET}
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/booking
+      PAYLOAD_SECRET: ${PAYLOAD_SECRET:?Renseigne PAYLOAD_SECRET dans .env}
+      BOOKING_PUBLIC_URL: ${BOOKING_PUBLIC_URL:-http://localhost:3000}
+      SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM_NAME: ${SMTP_FROM_NAME:-}
+      SMTP_FROM_ADDRESS: ${SMTP_FROM_ADDRESS:-}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      STRIPE_CONNECT_CLIENT_ID: ${STRIPE_CONNECT_CLIENT_ID:-}
+      STRIPE_CONNECT_PLATFORM_SECRET_KEY: ${STRIPE_CONNECT_PLATFORM_SECRET_KEY:-}
+      STRIPE_CONNECT_WEBHOOK_SECRET: ${STRIPE_CONNECT_WEBHOOK_SECRET:-}
     ports:
       - "3000:3000"
     volumes:

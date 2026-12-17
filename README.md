@@ -23,6 +23,8 @@ Dans `.env`, remplis ces variables :
 | `SMTP_USER` | L'adresse Gmail qui envoie les e-mails |
 | `SMTP_PASS` | Un [mot de passe d'application Google](https://myaccount.google.com/apppasswords), pas le mot de passe du compte |
 
+**L'e-mail est obligatoire :** sans `SMTP_USER` et `SMTP_PASS`, le site s'ouvre mais refuse toutes les réservations.
+
 Puis lance le site :
 
 ```powershell
@@ -86,6 +88,7 @@ Pour la mise en ligne ou pour encaisser sur le compte Stripe d'un client, suis l
 | Une prestation n'apparaît pas sur `/demo` | Elle est active et a un identifiant public |
 | Un jour n'est pas cliquable | Il a un horaire dans **Booking Availabilities** |
 | La réservation reste « En attente de paiement » | `stripe listen` est lancé et `STRIPE_WEBHOOK_SECRET` est le bon. Sinon, le bouton **Confirmer** vérifie le paiement chez Stripe |
+| Message « Configure un adaptateur e-mail » | `SMTP_USER` et `SMTP_PASS` sont remplis dans `.env` |
 | Aucun e-mail ne part | `SMTP_PASS` est un mot de passe d'application de 16 caractères |
 | `cannot connect to Postgres` | Docker Desktop est démarré |
 
@@ -99,6 +102,16 @@ Pour la mise en ligne ou pour encaisser sur le compte Stripe d'un client, suis l
 | `pnpm test:int` | Lance les tests d'intégration |
 | `pnpm test:e2e` | Lance les tests dans un navigateur (la première fois : `pnpm exec playwright install chromium`) |
 | `docker compose -f docker-compose.dev.yml down` | Arrête la base de données |
+
+## Lancer la version de production avec Docker
+
+Avec un `.env` rempli :
+
+```powershell
+docker compose up -d --build
+```
+
+Le site démarre sur http://localhost:3000, avec sa propre base, vide au départ. Pour une vraie mise en ligne, définis aussi `POSTGRES_PASSWORD` et mets l'adresse publique en `https` dans `BOOKING_PUBLIC_URL`.
 
 ## En savoir plus
 

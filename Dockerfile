@@ -1,22 +1,24 @@
 FROM node:22-alpine AS base
+# Même version majeure que le fichier pnpm-lock.yaml
+RUN corepack enable pnpm && corepack prepare pnpm@10.34.9 --activate
 
 # 1. Dépendances
 FROM base AS deps
 RUN apk add --no-cache libc6-compat
 WORKDIR /app
-COPY package.json pnpm-lock.yaml* ./
-RUN corepack enable pnpm && pnpm install --frozen-lockfile
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
+RUN pnpm install --frozen-lockfile
 
 # 2. Build
 FROM base AS builder
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-ARG DATABASE_URI=postgres://postgres:postgres@db:5432/bookingLaforge
-ARG PAYLOAD_SECRET=build-time-secret
-ENV DATABASE_URI=$DATABASE_URI
-ENV PAYLOAD_SECRET=$PAYLOAD_SECRET
-RUN corepack enable pnpm && pnpm run build
+# Valeurs factices : la base et les vrais secrets ne servent qu'à l'exécution
+RUN BUILD_STANDALONE=true \
+  DATABASE_URL=postgres://build:build@localhost:5432/build \
+  PAYLOAD_SECRET=build-time-only \
+  pnpm run build
 
 # 3. Exécution
 FROM base AS runner
