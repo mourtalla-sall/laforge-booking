@@ -16,7 +16,9 @@ type UpdateResponse = {
 function confirmationMessage(reservation: PayloadBookingReservation, target: TargetStatus): string {
   const summary = `${reservation.name} · ${reservation.date} à ${reservation.startTime}`;
   if (target === "confirmed") {
-    return `Confirmer cette réservation ?\n${summary}\n\nLe client sera prévenu par e-mail.`;
+    const payment =
+      reservation.paymentStatus === "pending" ? "Son paiement sera d’abord vérifié chez Stripe. " : "";
+    return `Confirmer cette réservation ?\n${summary}\n\n${payment}Le client sera prévenu par e-mail.`;
   }
   const payment =
     reservation.paymentStatus === "paid"
@@ -69,7 +71,7 @@ export function ReservationActionsCell({ collectionSlug, rowData }: DefaultCellC
 
   return (
     <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
-      {reservation.status === "pending" && (
+      {(reservation.status === "pending" || reservation.status === "pending_payment") && (
         <button
           className="btn btn--style-primary btn--size-small"
           disabled={busy}

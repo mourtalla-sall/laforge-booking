@@ -1,5 +1,10 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import type { PayloadBookingAvailability, PayloadBookingReservation } from "./types";
+import { openingsForDate } from "./schedule";
+import type {
+  PayloadBookingAvailability,
+  PayloadBookingException,
+  PayloadBookingReservation,
+} from "./types";
 
 export type AvailableSlot = {
   startTime: string;
@@ -25,10 +30,6 @@ function minutesOfDay(value: string): number | undefined {
 
 function formatTime(minutes: number): string {
   return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
-}
-
-function dateWeekday(date: string): number {
-  return new Date(`${date}T00:00:00.000Z`).getUTCDay();
 }
 
 export function nowInTimeZone(timeZone: string, now: Date): { date: string; minutes: number } {
@@ -68,6 +69,7 @@ export function calculateAvailableSlots(args: {
   durationMinutes: number;
   capacityPerSlot: number;
   availability: PayloadBookingAvailability[];
+  exceptions?: PayloadBookingException[] | null;
   reservations: PayloadBookingReservation[];
   timeZone: string;
   now?: Date;
@@ -83,14 +85,8 @@ export function calculateAvailableSlots(args: {
     return [];
   }
 
-  const weekday = String(dateWeekday(date));
-  const dayAvailability = availability.filter((item) => item.weekday === weekday);
-  if (
-    dayAvailability.length === 0 ||
-    dayAvailability.some((item) => item.closedDates?.some((closed) => closed.date === date))
-  ) {
-    return [];
-  }
+  const openings = openingsForDate(date, availability, args.exceptions);
+  if (openings.length === 0) return [];
 
   const nowAtSite = nowInTimeZone(timeZone, args.now ?? new Date());
   if (date < nowAtSite.date) return [];
@@ -110,7 +106,7 @@ export function calculateAvailableSlots(args: {
     ).size;
 
   const times = new Set<string>();
-  for (const item of dayAvailability) {
+  for (const item of openings) {
     const start = minutesOfDay(item.startTime);
     const end = minutesOfDay(item.endTime);
     if (start === undefined || end === undefined || end <= start) continue;
@@ -140,6 +136,7 @@ export function isWithinAvailability(args: {
   startTime: string;
   durationMinutes: number;
   availability: PayloadBookingAvailability[];
+  exceptions?: PayloadBookingException[] | null;
   timeZone: string;
   now?: Date;
 }): boolean {
@@ -154,13 +151,7 @@ export function isWithinAvailability(args: {
     return false;
   }
 
-  const weekday = String(dateWeekday(args.date));
-  const dayAvailability = args.availability.filter((item) => item.weekday === weekday);
-  if (dayAvailability.some((item) => item.closedDates?.some((closed) => closed.date === args.date))) {
-    return false;
-  }
-
-  return dayAvailability.some((item) => {
+  return openingsForDate(args.date, args.availability, args.exceptions).some((item) => {
     const open = minutesOfDay(item.startTime);
     const close = minutesOfDay(item.endTime);
     return (

@@ -40,7 +40,8 @@ Ne committe jamais `.env`.
 Dans l'administration, groupe **Réservations** :
 
 1. **Booking Services** : crée une prestation. Pour qu'elle apparaisse sur `/demo`, donne-lui un identifiant public, par exemple `p1`.
-2. **Booking Availabilities** : ajoute ses horaires, **une ligne par jour ouvert**. Un jour sans horaire n'est pas réservable.
+   Elle est ouverte d'office du lundi au vendredi, de 9h à 18h. Pour un jour férié, des congés ou un samedi exceptionnel, ajoute un **Jour d'exception** dans la prestation.
+2. **Booking Availabilities** : modifie ses horaires habituels, **une ligne par jour ouvert**. Un jour sans horaire n'est pas réservable.
 3. **Réservation** : renseigne l'e-mail de l'établissement et le lien de confidentialité. Pour `/demo`, ajoute aussi l'URL du **Webhook des demandes Request** (en local : `http://localhost:3000/test-webhook`).
 
 Chaque demande arrive dans **Booking Reservations**. Utilise les boutons **Confirmer** ou **Annuler** de la liste : le client est prévenu par e-mail.
@@ -84,7 +85,7 @@ Pour la mise en ligne ou pour encaisser sur le compte Stripe d'un client, suis l
 |---|---|
 | Une prestation n'apparaît pas sur `/demo` | Elle est active et a un identifiant public |
 | Un jour n'est pas cliquable | Il a un horaire dans **Booking Availabilities** |
-| La réservation reste « En attente de paiement » | `stripe listen` est lancé et `STRIPE_WEBHOOK_SECRET` est le bon |
+| La réservation reste « En attente de paiement » | `stripe listen` est lancé et `STRIPE_WEBHOOK_SECRET` est le bon. Sinon, le bouton **Confirmer** vérifie le paiement chez Stripe |
 | Aucun e-mail ne part | `SMTP_PASS` est un mot de passe d'application de 16 caractères |
 | `cannot connect to Postgres` | Docker Desktop est démarré |
 

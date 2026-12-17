@@ -34,6 +34,8 @@ import {
   isValidReservationToken,
 } from "../../src/plugins/booking/slot-utils";
 import { isBookingFormEnabled, toRequestFormServices } from "../../src/plugins/booking/formSettings";
+import { toBookingSchedule } from "../../src/plugins/booking/schedule";
+import { isOpenDay } from "../../src/components/booking/lib/dates";
 import { validate, type FormValues } from "../../src/components/booking/lib/validation";
 import type {
   PayloadBookingAvailability,
@@ -479,8 +481,79 @@ describe("Payload booking plugin", () => {
         { id: 3, service: 2, weekday: "6", ...hours },
       ],
     );
-    expect(first.schedule).toEqual({ openDays: [1], closedDates: ["2026-12-28"] });
-    expect(second.schedule).toEqual({ openDays: [6], closedDates: [] });
+    expect(first.schedule).toEqual({ openDays: [1], closedDates: ["2026-12-28"], openDates: [] });
+    expect(second.schedule).toEqual({ openDays: [6], closedDates: [], openDates: [] });
+  });
+
+  it("applies one-off closures and openings over the usual hours", () => {
+    // 2030-01-05 est un samedi, 2030-01-07 un lundi.
+    const availability: PayloadBookingAvailability[] = [
+      { id: 1, service: 1, weekday: "1", startTime: "09:00", endTime: "11:00" },
+    ];
+    const exceptions = [
+      { date: "2030-01-07", type: "closed" as const, startTime: "09:00", endTime: "18:00" },
+      { date: "2030-01-05", type: "open" as const, startTime: "14:00", endTime: "16:00" },
+      { date: "2030-01-14", type: "open" as const, startTime: "20:00", endTime: "21:00" },
+    ];
+    const slotsOn = (date: string) =>
+      calculateAvailableSlots({
+        date, durationMinutes: 60, capacityPerSlot: 1, availability, exceptions,
+        reservations: [], timeZone: "Europe/Paris",
+      }).map((slot) => slot.startTime);
+
+    expect(slotsOn("2030-01-07")).toEqual([]);
+    expect(slotsOn("2030-01-05")).toEqual(["14:00", "15:00"]);
+    expect(slotsOn("2030-01-14")).toEqual(["20:00"]);
+    expect(slotsOn("2030-01-21")).toEqual(["09:00", "10:00"]);
+    expect(slotsOn("2030-01-12")).toEqual([]);
+
+    const schedule = toBookingSchedule(availability, exceptions);
+    expect(schedule).toEqual({ openDays: [1], closedDates: ["2030-01-07"], openDates: ["2030-01-05"] });
+    expect(isOpenDay(new Date(2030, 0, 5), schedule)).toBe(true);
+    expect(isOpenDay(new Date(2030, 0, 7), schedule)).toBe(false);
+    expect(isOpenDay(new Date(2030, 0, 12), schedule)).toBe(false);
+  });
+
+  it("deletes a service with its hours, but never one that has reservations", async () => {
+    const config = { collections: [], globals: [], endpoints: [] } as unknown as Config;
+    const enabled = await bookingPlugin({ enabled: true })(config);
+    const hook = enabled.collections?.find((item) => item.slug === "booking-services")?.hooks
+      ?.beforeDelete?.[0];
+    if (typeof hook !== "function") throw new Error("The service deletion hook is required.");
+    const count = vi.fn().mockResolvedValue({ totalDocs: 1 });
+    const remove = vi.fn();
+    const args = { id: 5, req: { payload: { count, delete: remove } } } as unknown as Parameters<typeof hook>[0];
+
+    await expect(hook(args)).rejects.toThrow("a des réservations");
+    expect(remove).not.toHaveBeenCalled();
+
+    count.mockResolvedValue({ totalDocs: 0 });
+    await hook(args);
+    expect(remove).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        collection: "booking-availability",
+        where: { service: { equals: 5 } },
+      }),
+    );
+  });
+
+  it("opens a new service Monday to Friday, only when it is created", async () => {
+    const config = { collections: [], globals: [], endpoints: [] } as unknown as Config;
+    const enabled = await bookingPlugin({ enabled: true })(config);
+    const hook = enabled.collections?.find((item) => item.slug === "booking-services")?.hooks
+      ?.afterChange?.[0];
+    if (typeof hook !== "function") throw new Error("The default opening hours hook is required.");
+    const create = vi.fn();
+    const args = { doc: { id: 5 }, req: { payload: { create } } };
+
+    await hook({ ...args, operation: "update" } as unknown as Parameters<typeof hook>[0]);
+    expect(create).not.toHaveBeenCalled();
+    await hook({ ...args, operation: "create" } as unknown as Parameters<typeof hook>[0]);
+    expect(create.mock.calls.map(([call]) => call.data)).toEqual(
+      ["1", "2", "3", "4", "5"].map((weekday) => ({
+        service: 5, weekday, startTime: "09:00", endTime: "18:00",
+      })),
+    );
   });
 
   it("adds a 24-hour response deadline to pending messages without duplicating it", () => {

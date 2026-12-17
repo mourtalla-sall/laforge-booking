@@ -3,6 +3,13 @@ export type BookingEvent = {
   provider: string;
 };
 
+/** 0 = dimanche, dates AAAA-MM-JJ. Les dates listées font exception aux jours habituels. */
+export type BookingSchedule = {
+  openDays: number[];
+  closedDates: string[];
+  openDates: string[];
+};
+
 export type BookingService = {
   id: string;
   label: string;
@@ -11,7 +18,7 @@ export type BookingService = {
   price?: string; // "70 €", "Gratuit"
   paymentRequired?: boolean;
   /** Jours réellement ouverts. Absent : seuls closedDays et les délais limitent le calendrier. */
-  schedule?: { openDays: number[]; closedDates: string[] }; // 0 = dimanche, dates AAAA-MM-JJ
+  schedule?: BookingSchedule;
 };
 
 export type ExtraField = {

@@ -5,7 +5,7 @@ import type { Matcher } from "react-day-picker";
 import type { BookingConfig, BookingEvent, BookingPayload, RequestConfig } from "../types";
 import { isAppointmentMode } from "../lib/validation";
 import type { FormValues } from "../lib/validation";
-import { addDays, formatLong, startOfDay, toISODate } from "../lib/dates";
+import { addDays, formatLong, isOpenDay, startOfDay, toISODate } from "../lib/dates";
 import Stepper from "../../shared/Stepper";
 import ServiceStep from "../../shared/ServiceStep";
 import DateStep from "../../shared/DateStep";
@@ -129,13 +129,7 @@ export default function RequestProvider({ config }: Props) {
     const disabled: Matcher[] = [{ before: min }];
     if (max) disabled.push({ after: max });
     if (req.closedDays?.length) disabled.push({ dayOfWeek: req.closedDays });
-    if (schedule) {
-      disabled.push(
-        (day) =>
-          !schedule.openDays.includes(day.getDay()) ||
-          schedule.closedDates.includes(toISODate(day)),
-      );
-    }
+    if (schedule) disabled.push((day) => !isOpenDay(day, schedule));
     return { min, max, disabled };
   }, [req.minDelayDays, req.maxDelayDays, req.closedDays, schedule]);
 
