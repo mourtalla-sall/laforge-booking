@@ -16,14 +16,17 @@ const dirname = path.dirname(filename)
 
 const smtpUser = process.env.SMTP_USER
 const smtpPassword = process.env.SMTP_PASS
+const smtpPort = Number(process.env.SMTP_PORT || 587)
 const emailAdapter =
   smtpUser && smtpPassword
     ? nodemailerAdapter({
-        defaultFromAddress: smtpUser,
+        // Chez Brevo, Resend, etc., l'identifiant SMTP n'est pas l'adresse d'expéditeur.
+        defaultFromAddress: process.env.SMTP_FROM_ADDRESS?.trim() || smtpUser,
         defaultFromName: process.env.SMTP_FROM_NAME || 'Colcom',
         transportOptions: {
           host: process.env.SMTP_HOST || 'smtp.gmail.com',
-          port: Number(process.env.SMTP_PORT || 587),
+          port: smtpPort,
+          secure: smtpPort === 465,
           auth: {
             user: smtpUser,
             pass: smtpPassword,

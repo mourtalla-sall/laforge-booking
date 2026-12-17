@@ -80,7 +80,11 @@ export default function Booking({ config }: { config: BookingConfig }) {
             {config.provider === "request" && config.request ? (
               <RequestProvider config={config as BookingConfig & { request: RequestConfig }} />
             ) : config.provider === "calcom" && config.calcom ? (
-              <CalcomProvider config={config.calcom} onEvent={config.onEvent} />
+              <CalcomProvider
+                config={config.calcom}
+                privacyUrl={config.privacyUrl}
+                onEvent={config.onEvent}
+              />
             ) : config.provider === "payload" && config.payload ? (
               <PayloadProvider
                 config={config}

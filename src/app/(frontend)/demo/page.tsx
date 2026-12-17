@@ -1,25 +1,19 @@
 import Booking, { type BookingConfig } from "@/components/booking/Booking";
-import { getBookingFormEnabled } from "@/plugins/booking/formSettings";
+import { getRequestFormSettings } from "@/plugins/booking/formSettings";
 
-const config: BookingConfig = {
+const config = {
   provider: "request",
   enabled: true,
   title: "Réservation",
   footnote: "Confirmation sous 24 h",
   privacyUrl: "/confidentialite",
 
-  services: [
-    { id: "p1", label: "Prestation 1", description: "Entretien découverte initial", duration: 30, price: "Gratuit" },
-    { id: "p2", label: "Prestation 2", description: "Séance complète de suivi", duration: 60, price: "70 €" },
-    { id: "p3", label: "Prestation 3", description: "Bilan approfondi et synthèse", duration: 90, price: "100 €" },
-  ],
-
   request: {
     endpoint: "/test-webhook",
-    slots: ["09:00", "10:30", "14:00", "15:30", "17:00", "18:30"],
-    closedDays: [0],
-    minDelayDays: 1,
-    maxDelayDays: 60,
+    paymentEndpoint: "/api/booking/request-checkout",
+    // Jours, heures et délais viennent de l’administration Payload
+    slotsEndpoint: "/api/booking/slots",
+    slots: [],
   },
 
   fallback: { phone: "04 91 00 00 00", email: "contact@exemple.fr" },
@@ -36,16 +30,21 @@ const config: BookingConfig = {
 
   // Couleurs du site
   theme: { primary: "#1F4E4A", radius: "12px" },
-};
+} satisfies BookingConfig;
 
 export const dynamic = "force-dynamic";
 
 export default async function DemoPage() {
-  const enabled = await getBookingFormEnabled("demoRequestEnabled");
+  const { enabled, services, minDelayDays, maxDelayDays } = await getRequestFormSettings();
+  const request = { ...config.request, minDelayDays, maxDelayDays };
 
   return (
     <main style={{ padding: "48px 16px", background: "#f5f8fc", minHeight: "100vh" }}>
-      <Booking config={{ ...config, enabled }} />
+      {enabled && services.length === 0 ? (
+        <p style={{ textAlign: "center" }}>Aucune prestation n’est disponible pour le moment.</p>
+      ) : (
+        <Booking config={{ ...config, enabled, services, request }} />
+      )}
     </main>
   );
 }

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import type { ExtraField } from "@/components/booking/types";
 import { validate, type Errors, type FormValues } from "@/components/booking/lib/validation";
+import AppointmentModeFields from "./AppointmentModeFields";
 
 const MIN_FILL_MS = 3000;
 
@@ -71,7 +72,14 @@ export default function DetailsStep({
   extraFields, privacyUrl, sending, submitLabel, onBack, onSubmit,
 }: Props) {
   const [values, setValues] = useState<FormValues>({
-    name: "", email: "", phone: "", message: "", consent: false, extra: {},
+    name: "",
+    email: "",
+    phone: "",
+    message: "",
+    consent: false,
+    extra: {},
+    appointmentMode: "",
+    appointmentAddress: "",
   });
   const [errors, setErrors] = useState<Errors>({});
   const [tooFast, setTooFast] = useState(false);
@@ -127,6 +135,25 @@ export default function DetailsStep({
       <Field name="phone" label="Téléphone" required type="tel" inputMode="tel"
              autoComplete="tel" value={values.phone} error={errors.phone}
              onChange={set("phone")} />
+
+      <AppointmentModeFields
+        mode={values.appointmentMode}
+        address={values.appointmentAddress}
+        errors={{
+          appointmentMode: errors.appointmentMode,
+          appointmentAddress: errors.appointmentAddress,
+        }}
+        onModeChange={(mode) =>
+          setValues((v) => ({
+            ...v,
+            appointmentMode: mode,
+            appointmentAddress: mode === "domicile" ? v.appointmentAddress : "",
+          }))
+        }
+        onAddressChange={(appointmentAddress) =>
+          setValues((v) => ({ ...v, appointmentAddress }))
+        }
+      />
 
       {extraFields.map((f) => (
         <Field

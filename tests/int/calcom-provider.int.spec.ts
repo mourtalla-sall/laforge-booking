@@ -30,6 +30,7 @@ vi.mock('@calcom/embed-react', async () => {
         'data-cal-namespace': namespace,
         'data-cal-layout': config?.layout,
         'data-cal-slots-view': config?.useSlotsViewOnSmallScreen,
+        'data-cal-config': JSON.stringify(config),
       }),
     getCalApi: getCalApiMock,
   }
@@ -43,6 +44,7 @@ const origin = 'https://cal.example.com'
 function makeConfig(
   display: 'inline' | 'popup',
   onEvent?: BookingConfig['onEvent'],
+  collectAppointmentDetails = false,
 ): BookingConfig {
   return {
     provider: 'calcom',
@@ -52,6 +54,7 @@ function makeConfig(
       origin,
       display,
       buttonLabel: 'Choisir un créneau',
+      ...(collectAppointmentDetails && { collectAppointmentDetails }),
       ...(display === 'inline' && {
         namespace: '30min',
         forwardQueryParams: true,
@@ -93,6 +96,43 @@ describe('Cal.com booking provider', () => {
       })
     })
     expect(window.Cal.config?.forwardQueryParams).toBe(true)
+  })
+
+  it('requires a home address and forwards appointment details to Cal.com', async () => {
+    render(
+      createElement(Booking, {
+        config: makeConfig('inline', undefined, true),
+      }),
+    )
+
+    const mode = screen.getByRole('combobox', { name: /Mode de rendez-vous/ })
+    expect(screen.queryByRole('textbox', { name: /Adresse du rendez-vous/ })).toBeNull()
+    fireEvent.change(mode, { target: { value: 'domicile' } })
+    expect(screen.getByRole('textbox', { name: /Adresse du rendez-vous/ })).toBeTruthy()
+    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('button', { name: 'Continuer vers le calendrier' }))
+
+    expect(await screen.findByText('Veuillez saisir l’adresse du rendez-vous.')).toBeTruthy()
+    expect(screen.queryByTestId('cal-inline')).toBeNull()
+
+    fireEvent.change(screen.getByRole('textbox', { name: /Adresse du rendez-vous/ }), {
+      target: { value: '10 rue des Fleurs, 75001 Paris' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Continuer vers le calendrier' }))
+
+    const calendar = await screen.findByTestId('cal-inline')
+    const configText = calendar.getAttribute('data-cal-config')
+    if (!configText) throw new Error('The Cal.com embed config is missing.')
+    const embedConfig = JSON.parse(configText) as Record<string, string>
+    expect(embedConfig).toMatchObject({
+      'metadata[appointmentMode]': 'domicile',
+      'metadata[appointmentAddress]': '10 rue des Fleurs, 75001 Paris',
+      notes: expect.stringContaining('Adresse du rendez-vous : 10 rue des Fleurs, 75001 Paris'),
+    })
+    expect(JSON.parse(embedConfig.location)).toEqual({
+      value: 'attendeeInPerson',
+      optionValue: '10 rue des Fleurs, 75001 Paris',
+    })
   })
 
   it('loads the popup on click and reports booking success', async () => {

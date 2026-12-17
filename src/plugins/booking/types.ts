@@ -1,9 +1,13 @@
 export type PayloadBookingService = {
   id: number;
+  publicId?: string | null;
   title: string;
   description?: string | null;
   durationMinutes: number;
   price?: string | null;
+  priceAmount?: number | null;
+  paymentRequired?: boolean | null;
+  paymentMode?: "full" | "half" | null;
   capacityPerSlot: number;
   active: boolean;
 };
@@ -28,12 +32,37 @@ export type PayloadBookingReservation = {
   email: string;
   phone: string;
   message?: string | null;
+  appointmentMode?: "salon" | "domicile" | "visio" | null;
+  appointmentAddress?: string | null;
   consent: boolean;
-  status: "pending" | "confirmed" | "cancelled";
+  provider?: "payload" | "request" | null;
+  site?: string | null;
+  externalServiceId?: string | null;
+  extra?: unknown;
+  submittedAt?: string | null;
+  requestToken?: string | null;
+  status: "pending_payment" | "pending" | "confirmed" | "cancelled";
+  paymentStatus?: "not_required" | "pending" | "paid" | "expired" | "refunded" | "failed" | null;
+  paymentAmount?: number | null;
+  paymentCurrency?: string | null;
+  stripeCheckoutSessionId?: string | null;
+  stripePaymentIntentId?: string | null;
+  stripeAccountId?: string | null;
+  refundStatus?: "not_required" | "pending" | "succeeded" | "failed" | null;
+  requestWebhookSentAt?: string | null;
 };
 
 export type PayloadBookingSettings = {
   enabled?: boolean | null;
+  paymentsEnabled?: boolean | null;
+  stripeSecretKey?: string | null;
+  stripeWebhookSecret?: string | null;
+  stripeConnectAccountId?: string | null;
+  stripeConnectLiveMode?: boolean | null;
+  stripeConnectClientId?: string | null;
+  stripeConnectPlatformSecretKey?: string | null;
+  stripeConnectWebhookSecret?: string | null;
+  requestWebhookUrl?: string | null;
   title?: string | null;
   privacyUrl?: string | null;
   autoConfirm?: boolean | null;

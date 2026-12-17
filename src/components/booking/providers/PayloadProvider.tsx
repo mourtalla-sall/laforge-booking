@@ -9,7 +9,11 @@ import type {
   PayloadBookingSettings,
 } from "@/plugins/booking/types";
 import { addDays, formatLong, startOfDay, toISODate } from "../lib/dates";
-import type { FormValues } from "../lib/validation";
+import {
+  isAppointmentMode,
+  type AppointmentMode,
+  type FormValues,
+} from "../lib/validation";
 import DateStep from "../../shared/DateStep";
 import DetailsStep from "../../shared/DetailsStep";
 import ServiceStep from "../../shared/ServiceStep";
@@ -99,6 +103,9 @@ function parseServices(value: unknown): PayloadBookingService[] {
       description: optionalString(item.description),
       durationMinutes: item.durationMinutes,
       price: optionalString(item.price),
+      priceAmount: typeof item.priceAmount === "number" ? item.priceAmount : null,
+      paymentRequired: item.paymentRequired === true,
+      paymentMode: item.paymentMode === "half" ? "half" : "full",
       capacityPerSlot: item.capacityPerSlot,
       active: item.active === true,
     }];
@@ -222,10 +229,17 @@ export default function PayloadProvider({ config, onEvent, onSettings }: Props) 
   const slotsError = slotStateIsCurrent ? slotState.error : "";
   const reservationToken = slotStateIsCurrent ? slotState.token : "";
   const [sending, setSending] = useState(false);
-  const [success, setSuccess] = useState<{ name: string; email: string; message: string }>();
+  const [success, setSuccess] = useState<{
+    name: string;
+    email: string;
+    message: string;
+    appointmentMode: AppointmentMode;
+    appointmentAddress: string;
+  }>();
   const heading = useRef<HTMLHeadingElement>(null);
   const previousStep = useRef(step);
   const eventRef = useRef(onEvent);
+  const requestToken = useRef<{ key: string; value: string } | null>(null);
 
   useEffect(() => {
     eventRef.current = onEvent;
@@ -443,14 +457,36 @@ export default function PayloadProvider({ config, onEvent, onSettings }: Props) 
 
   async function submit(values: FormValues, meta: { spam: boolean }) {
     if (!service || !date || !slot || !reservationToken) return;
+    if (!isAppointmentMode(values.appointmentMode)) {
+      setError("Veuillez choisir un mode de rendez-vous.");
+      emit("error");
+      return;
+    }
+    const appointmentMode = values.appointmentMode;
+    const appointmentAddress =
+      appointmentMode === "domicile" ? values.appointmentAddress.trim() : "";
     setSending(true);
     setError("");
     emit("submit");
+    const requestKey = JSON.stringify([
+      service.id,
+      dateValue,
+      slot,
+      values.name.trim(),
+      values.email.trim(),
+      values.phone.trim(),
+      appointmentMode,
+      appointmentAddress,
+    ]);
+    if (requestToken.current?.key !== requestKey) {
+      requestToken.current = { key: requestKey, value: crypto.randomUUID() };
+    }
     try {
       const response = await fetch(apiBase, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          requestToken: requestToken.current.value,
           service: service.id,
           date: dateValue,
           startTime: slot,
@@ -458,6 +494,8 @@ export default function PayloadProvider({ config, onEvent, onSettings }: Props) 
           email: values.email.trim(),
           phone: values.phone.trim(),
           message: values.message.trim(),
+          appointmentMode,
+          appointmentAddress,
           consent: values.consent,
           honeypot: meta.spam ? "filled" : "",
           reservationToken,
@@ -487,9 +525,27 @@ export default function PayloadProvider({ config, onEvent, onSettings }: Props) 
         return;
       }
       if (!response.ok || !isRecord(reply) || typeof reply.message !== "string") {
+        if (
+          response.ok &&
+          isRecord(reply) &&
+          typeof reply.checkoutUrl === "string"
+        ) {
+          const checkoutUrl = new URL(reply.checkoutUrl);
+          if (checkoutUrl.protocol !== "https:" || checkoutUrl.hostname !== "checkout.stripe.com") {
+            throw new Error("Le lien de paiement reçu n’est pas valide.");
+          }
+          window.location.assign(checkoutUrl.toString());
+          return;
+        }
         throw new Error(messageFrom(reply, "La réservation n’a pas pu être enregistrée."));
       }
-      setSuccess({ name: values.name, email: values.email, message: reply.message });
+      setSuccess({
+        name: values.name,
+        email: values.email,
+        message: reply.message,
+        appointmentMode,
+        appointmentAddress,
+      });
       setStep("success");
       emit("success");
     } catch (cause) {
@@ -605,7 +661,13 @@ export default function PayloadProvider({ config, onEvent, onSettings }: Props) 
             extraFields={[]}
             privacyUrl={settings?.privacyUrl || config.privacyUrl}
             sending={sending}
-            submitLabel={error ? "Réessayer" : "Confirmer la réservation"}
+            submitLabel={
+              error
+                ? "Réessayer"
+                : service?.paymentRequired
+                  ? "Continuer vers le paiement"
+                  : "Confirmer la réservation"
+            }
             onBack={goBack}
             onSubmit={submit}
           />
@@ -626,6 +688,20 @@ export default function PayloadProvider({ config, onEvent, onSettings }: Props) 
             <dd>{success.name}</dd>
             <dt>E-mail</dt>
             <dd>{success.email}</dd>
+            <dt>Mode de rendez-vous</dt>
+            <dd>
+              {success.appointmentMode === "salon"
+                ? "Au salon"
+                : success.appointmentMode === "domicile"
+                  ? "À domicile"
+                  : "En visio"}
+            </dd>
+            {success.appointmentMode === "domicile" && (
+              <>
+                <dt>Adresse</dt>
+                <dd>{success.appointmentAddress}</dd>
+              </>
+            )}
           </dl>
         </div>
       )}

@@ -178,10 +178,20 @@ export interface Media {
  */
 export interface BookingService {
   id: number;
+  /**
+   * Identifiant utilisé par le mode Demande, par exemple p1.
+   */
+  publicId?: string | null;
   title: string;
   description?: string | null;
   durationMinutes: number;
   price?: string | null;
+  /**
+   * Montant numérique utilisé pour calculer le paiement. Laisser vide pour une prestation gratuite.
+   */
+  priceAmount?: number | null;
+  paymentRequired?: boolean | null;
+  paymentMode?: ('full' | 'half') | null;
   capacityPerSlot: number;
   active: boolean;
   updatedAt: string;
@@ -224,12 +234,40 @@ export interface BookingReservation {
   name: string;
   email: string;
   phone: string;
+  appointmentMode?: ('salon' | 'domicile' | 'visio') | null;
+  appointmentAddress?: string | null;
   message?: string | null;
   consent: boolean;
+  provider?: ('payload' | 'request') | null;
+  site?: string | null;
+  externalServiceId?: string | null;
+  extra?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  submittedAt?: string | null;
+  requestToken?: string | null;
   /**
    * À traiter sous 24 h. Le client reçoit automatiquement un e-mail quand le statut passe à Confirmée ou Annulée.
    */
-  status: 'pending' | 'confirmed' | 'cancelled';
+  status: 'pending_payment' | 'pending' | 'confirmed' | 'cancelled';
+  paymentStatus?: ('not_required' | 'pending' | 'paid' | 'expired' | 'refunded' | 'failed') | null;
+  paymentAmount?: number | null;
+  paymentCurrency?: string | null;
+  stripeCheckoutSessionId?: string | null;
+  stripePaymentIntentId?: string | null;
+  stripeAccountId?: string | null;
+  /**
+   * En cas d’échec, enregistre à nouveau la réservation annulée pour relancer le remboursement.
+   */
+  refundStatus?: ('not_required' | 'pending' | 'succeeded' | 'failed') | null;
+  refundError?: string | null;
+  requestWebhookSentAt?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -365,10 +403,14 @@ export interface MediaSelect<T extends boolean = true> {
  * via the `definition` "booking-services_select".
  */
 export interface BookingServicesSelect<T extends boolean = true> {
+  publicId?: T;
   title?: T;
   description?: T;
   durationMinutes?: T;
   price?: T;
+  priceAmount?: T;
+  paymentRequired?: T;
+  paymentMode?: T;
   capacityPerSlot?: T;
   active?: T;
   updatedAt?: T;
@@ -405,9 +447,26 @@ export interface BookingReservationsSelect<T extends boolean = true> {
   name?: T;
   email?: T;
   phone?: T;
+  appointmentMode?: T;
+  appointmentAddress?: T;
   message?: T;
   consent?: T;
+  provider?: T;
+  site?: T;
+  externalServiceId?: T;
+  extra?: T;
+  submittedAt?: T;
+  requestToken?: T;
   status?: T;
+  paymentStatus?: T;
+  paymentAmount?: T;
+  paymentCurrency?: T;
+  stripeCheckoutSessionId?: T;
+  stripePaymentIntentId?: T;
+  stripeAccountId?: T;
+  refundStatus?: T;
+  refundError?: T;
+  requestWebhookSentAt?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -462,6 +521,36 @@ export interface BookingSetting {
    */
   enabled?: boolean | null;
   /**
+   * Active le paiement pour les prestations qui le demandent. Connecte le compte Stripe et configure BOOKING_PUBLIC_URL côté serveur.
+   */
+  paymentsEnabled?: boolean | null;
+  /**
+   * Identifiant de l’application Connect de la plateforme Stripe (pas celui du compte commerçant).
+   */
+  stripeConnectClientId?: string | null;
+  /**
+   * Clé de la plateforme Connect, conservée dans Payload et visible uniquement aux administrateurs. Elle n’est pas chiffrée applicativement.
+   */
+  stripeConnectPlatformSecretKey?: string | null;
+  /**
+   * Secret de signature du webhook de la plateforme Connect, visible uniquement aux administrateurs.
+   */
+  stripeConnectWebhookSecret?: string | null;
+  stripeConnectAccountId?: string | null;
+  stripeConnectLiveMode?: boolean | null;
+  /**
+   * Ancienne configuration directe conservée pour compatibilité. Utilise la connexion Stripe Connect.
+   */
+  stripeSecretKey?: string | null;
+  /**
+   * Ancien secret de webhook direct conservé pour compatibilité. Utilise la connexion Stripe Connect.
+   */
+  stripeWebhookSecret?: string | null;
+  /**
+   * URL appelée pour les demandes gratuites ou après paiement réussi d’une demande payante.
+   */
+  requestWebhookUrl?: string | null;
+  /**
    * Contrôle le formulaire de réservation Request sur l’accueil et la page /demo.
    */
   demoRequestEnabled?: boolean | null;
@@ -504,6 +593,15 @@ export interface BookingSetting {
  */
 export interface BookingSettingsSelect<T extends boolean = true> {
   enabled?: T;
+  paymentsEnabled?: T;
+  stripeConnectClientId?: T;
+  stripeConnectPlatformSecretKey?: T;
+  stripeConnectWebhookSecret?: T;
+  stripeConnectAccountId?: T;
+  stripeConnectLiveMode?: T;
+  stripeSecretKey?: T;
+  stripeWebhookSecret?: T;
+  requestWebhookUrl?: T;
   demoRequestEnabled?: T;
   calcomDemoEnabled?: T;
   title?: T;

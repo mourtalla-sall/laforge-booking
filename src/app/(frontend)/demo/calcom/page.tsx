@@ -10,6 +10,7 @@ const config: BookingConfig = {
     calLink: "mourtalla-sall-9gvtb1/30min",
     origin: "https://app.cal.com",
     display: "inline",
+    collectAppointmentDetails: true,
     namespace: "30min",
     forwardQueryParams: true,
     layout: "month_view",

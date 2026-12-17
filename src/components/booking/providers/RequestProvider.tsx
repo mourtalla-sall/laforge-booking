@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Matcher } from "react-day-picker";
 import type { BookingConfig, BookingEvent, BookingPayload, RequestConfig } from "../types";
+import { isAppointmentMode } from "../lib/validation";
 import type { FormValues } from "../lib/validation";
 import { addDays, formatLong, startOfDay, toISODate } from "../lib/dates";
 import Stepper from "../../shared/Stepper";
@@ -27,6 +28,58 @@ const TITLES: Record<StepKey, string> = {
   success: "Demande envoyée",
 };
 
+function getCheckoutUrl(value: unknown): string | undefined {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("checkoutUrl" in value) ||
+    typeof value.checkoutUrl !== "string"
+  ) {
+    return undefined;
+  }
+
+  const url = new URL(value.checkoutUrl);
+  return url.protocol === "https:" && url.hostname === "checkout.stripe.com"
+    ? url.toString()
+    : undefined;
+}
+
+async function responseJson(response: Response): Promise<unknown> {
+  try {
+    return await response.json();
+  } catch {
+    return undefined;
+  }
+}
+
+function responseMessage(value: unknown): string | undefined {
+  return typeof value === "object" &&
+    value !== null &&
+    "error" in value &&
+    typeof value.error === "string"
+    ? value.error
+    : undefined;
+}
+
+function responseSlots(value: unknown): string[] | undefined {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("slots" in value) ||
+    !Array.isArray(value.slots)
+  ) {
+    return undefined;
+  }
+  return value.slots.flatMap((item: unknown) =>
+    typeof item === "object" &&
+    item !== null &&
+    "startTime" in item &&
+    typeof item.startTime === "string"
+      ? [item.startTime]
+      : [],
+  );
+}
+
 export default function RequestProvider({ config }: Props) {
   const req = config.request;
   const services = config.services ?? [];
@@ -39,9 +92,16 @@ export default function RequestProvider({ config }: Props) {
   const [date, setDate] = useState<Date | undefined>();
   const [slot, setSlot] = useState("");
   const [status, setStatus] = useState<"idle" | "sending" | "error">("idle");
-  const [sent, setSent] = useState<{ name: string; email: string } | null>(null);
+  const [slotError, setSlotError] = useState("");
+  const [sent, setSent] = useState<{
+    name: string;
+    email: string;
+    appointmentMode: BookingPayload["appointmentMode"];
+    appointmentAddress: string;
+  } | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const prevStep = useRef(step);
+  const requestToken = useRef<{ key: string; value: string } | null>(null);
 
   const emit = (type: BookingEvent["type"]) =>
     config.onEvent?.({ type, provider: "request" });
@@ -59,6 +119,9 @@ export default function RequestProvider({ config }: Props) {
     }
   }, [step]);
 
+  const service = services.find((s) => s.id === serviceId);
+  const schedule = service?.schedule;
+
   const { min, max, disabled } = useMemo(() => {
     const today = startOfDay(new Date());
     const min = addDays(today, req.minDelayDays ?? 0);
@@ -66,19 +129,90 @@ export default function RequestProvider({ config }: Props) {
     const disabled: Matcher[] = [{ before: min }];
     if (max) disabled.push({ after: max });
     if (req.closedDays?.length) disabled.push({ dayOfWeek: req.closedDays });
+    if (schedule) {
+      disabled.push(
+        (day) =>
+          !schedule.openDays.includes(day.getDay()) ||
+          schedule.closedDates.includes(toISODate(day)),
+      );
+    }
     return { min, max, disabled };
-  }, [req.minDelayDays, req.maxDelayDays, req.closedDays]);
+  }, [req.minDelayDays, req.maxDelayDays, req.closedDays, schedule]);
 
-  const service = services.find((s) => s.id === serviceId);
+  // Créneaux libres du jour choisi, lus sur le serveur si slotsEndpoint est configuré
+  const slotsEndpoint = req.slotsEndpoint;
+  const dateValue = date ? toISODate(date) : "";
+  const [slotsVersion, setSlotsVersion] = useState(0);
+  const slotsKey = `${serviceId}|${dateValue}|${slotsVersion}`;
+  const [loadedSlots, setLoadedSlots] = useState<{ key: string; slots: string[]; error: string }>({
+    key: "",
+    slots: [],
+    error: "",
+  });
+  useEffect(() => {
+    if (!slotsEndpoint || !serviceId || !dateValue) return;
+    const controller = new AbortController();
+    const query = new URLSearchParams({ publicService: serviceId, date: dateValue });
+    void fetch(`${slotsEndpoint}?${query}`, { cache: "no-store", signal: controller.signal })
+      .then(async (response) => {
+        const result = await responseJson(response);
+        const slots = responseSlots(result);
+        if (!response.ok || !slots) {
+          throw new Error(responseMessage(result) ?? "Impossible de charger les créneaux.");
+        }
+        if (!controller.signal.aborted) setLoadedSlots({ key: slotsKey, slots, error: "" });
+      })
+      .catch((cause: unknown) => {
+        if (controller.signal.aborted) return;
+        setLoadedSlots({
+          key: slotsKey,
+          slots: [],
+          error: cause instanceof Error ? cause.message : "Impossible de charger les créneaux.",
+        });
+      });
+    return () => controller.abort();
+  }, [slotsEndpoint, serviceId, dateValue, slotsKey]);
+
+  const slotsReady = !slotsEndpoint || loadedSlots.key === slotsKey;
+  const slots = !slotsEndpoint ? req.slots : slotsReady ? loadedSlots.slots : [];
+  const slotsMessage = !slotsReady
+    ? "Chargement des créneaux…"
+    : slotsEndpoint && loadedSlots.error
+      ? loadedSlots.error
+      : slots.length === 0
+        ? "Aucun créneau libre ce jour-là. Choisissez une autre date."
+        : "";
+
   const idx = step === "success" ? order.length : order.indexOf(step);
-  const canNext = step === "service" ? !!serviceId : step === "date" ? !!date && !!slot : true;
+  const canNext = step === "service" ? !!serviceId : step === "date" ? !!date && slots.includes(slot) : true;
 
   const go = (dir: 1 | -1) => setStep(order[idx + dir]);
 
+  // Chaque prestation a ses propres horaires : la date choisie ne vaut plus pour une autre.
+  function selectService(id: string) {
+    setServiceId(id);
+    setDate(undefined);
+    setSlot("");
+  }
+
   async function send(values: FormValues, meta: { spam: boolean }) {
+    if (!isAppointmentMode(values.appointmentMode)) {
+      setStatus("error");
+      emit("error");
+      return;
+    }
+    const appointmentMode = values.appointmentMode;
+    const appointmentAddress =
+      appointmentMode === "domicile" ? values.appointmentAddress.trim() : "";
+
     // Champ piège rempli : faux succès, rien n'est transmis
     if (meta.spam) {
-      setSent({ name: values.name, email: values.email });
+      setSent({
+        name: values.name,
+        email: values.email,
+        appointmentMode,
+        appointmentAddress,
+      });
       setStep("success");
       return;
     }
@@ -100,7 +234,22 @@ export default function RequestProvider({ config }: Props) {
       if (raw !== "") extra[f.name] = f.type === "number" ? Number(raw) : raw;
     }
 
+    const requestKey = JSON.stringify([
+      serviceId,
+      toISODate(date),
+      slot,
+      values.name.trim(),
+      values.email.trim(),
+      values.phone.trim(),
+      appointmentMode,
+      appointmentAddress,
+    ]);
+    if (requestToken.current?.key !== requestKey) {
+      requestToken.current = { key: requestKey, value: crypto.randomUUID() };
+    }
+
     const payload: BookingPayload = {
+      requestToken: requestToken.current.value,
       site: window.location.hostname,
       service: serviceId,
       date: toISODate(date),
@@ -109,22 +258,46 @@ export default function RequestProvider({ config }: Props) {
       email: values.email.trim(),
       phone: values.phone.trim(),
       message: values.message.trim(),
+      appointmentMode,
+      appointmentAddress,
       extra,
       consent: values.consent,
       submittedAt: new Date().toISOString(),
     };
 
     setStatus("sending");
+    setSlotError("");
     emit("submit");
     try {
-      const res = await fetch(req.endpoint, {
+      const res = await fetch(req.paymentEndpoint ?? req.endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const result = await responseJson(res);
+      if (!res.ok) {
+        if (res.status === 410) requestToken.current = null;
+        // Créneau refusé : réessayer à l’identique échouerait, on explique donc pourquoi.
+        if (res.status === 409) {
+          setSlotError(responseMessage(result) ?? "");
+          setSlotsVersion((version) => version + 1);
+        }
+        throw new Error(responseMessage(result) ?? `HTTP ${res.status}`);
+      }
+      if (req.paymentEndpoint) {
+        const checkoutUrl = getCheckoutUrl(result);
+        if (checkoutUrl) {
+          window.location.assign(checkoutUrl);
+          return;
+        }
+      }
       setStatus("idle");
-      setSent({ name: payload.name, email: payload.email });
+      setSent({
+        name: payload.name,
+        email: payload.email,
+        appointmentMode: payload.appointmentMode,
+        appointmentAddress: payload.appointmentAddress,
+      });
       setStep("success");
       emit("success");
     } catch {
@@ -151,14 +324,15 @@ export default function RequestProvider({ config }: Props) {
       )}
 
       {step === "service" && (
-        <ServiceStep services={services} value={serviceId} onChange={setServiceId} />
+        <ServiceStep services={services} value={serviceId} onChange={selectService} />
       )}
 
       {step === "date" && (
         <DateStep
           date={date}
           slot={slot}
-          slots={req.slots}
+          slots={slots}
+          slotsMessage={slotsMessage}
           disabled={disabled}
           startMonth={min}
           endMonth={max}
@@ -181,6 +355,7 @@ export default function RequestProvider({ config }: Props) {
               <p>
                 <strong>Votre demande n’a pas pu être envoyée.</strong>
               </p>
+              {slotError && <p>{slotError}</p>}
               {(fb?.phone || fb?.email) && (
                 <p>
                   Vous pouvez aussi nous contacter :{" "}
@@ -196,7 +371,13 @@ export default function RequestProvider({ config }: Props) {
             extraFields={req.extraFields ?? []}
             privacyUrl={config.privacyUrl}
             sending={status === "sending"}
-            submitLabel={status === "error" ? "Réessayer" : "Envoyer ma demande"}
+            submitLabel={
+              status === "error"
+                ? "Réessayer"
+                : req.paymentEndpoint && service?.paymentRequired
+                  ? "Continuer vers le paiement"
+                  : "Envoyer ma demande"
+            }
             onBack={() => go(-1)}
             onSubmit={send}
           />
@@ -226,6 +407,20 @@ export default function RequestProvider({ config }: Props) {
                 <dd>{sent.name}</dd>
                 <dt>E-mail</dt>
                 <dd>{sent.email}</dd>
+                <dt>Mode de rendez-vous</dt>
+                <dd>
+                  {sent.appointmentMode === "salon"
+                    ? "Au salon"
+                    : sent.appointmentMode === "domicile"
+                      ? "À domicile"
+                      : "En visio"}
+                </dd>
+                {sent.appointmentMode === "domicile" && (
+                  <>
+                    <dt>Adresse</dt>
+                    <dd>{sent.appointmentAddress}</dd>
+                  </>
+                )}
               </>
             )}
           </dl>

@@ -95,15 +95,19 @@ export function calculateAvailableSlots(args: {
   const nowAtSite = nowInTimeZone(timeZone, args.now ?? new Date());
   if (date < nowAtSite.date) return [];
 
-  const bookedByTime = new Map<string, number>();
-  for (const reservation of reservations) {
-    if (reservation.status === "cancelled" || reservation.date !== date) continue;
-    if (!reservation.seatNumber) continue;
-    bookedByTime.set(
-      reservation.startTime,
-      (bookedByTime.get(reservation.startTime) ?? 0) + 1,
-    );
-  }
+  const booked = reservations.filter(
+    (reservation) =>
+      reservation.status !== "cancelled" && reservation.date === date && reservation.seatNumber,
+  );
+  // Une réservation hors grille occupe sa place sur tous les créneaux qu’elle chevauche.
+  const occupiedSeats = (startTime: string) =>
+    new Set(
+      booked
+        .filter((reservation) =>
+          appointmentsOverlap(reservation.startTime, startTime, durationMinutes),
+        )
+        .map((reservation) => reservation.seatNumber),
+    ).size;
 
   const times = new Set<string>();
   for (const item of dayAvailability) {
@@ -124,10 +128,59 @@ export function calculateAvailableSlots(args: {
       startTime,
       remainingSeats: Math.max(
         0,
-        capacityPerSlot - (bookedByTime.get(startTime) ?? 0),
+        capacityPerSlot - occupiedSeats(startTime),
       ),
     }))
     .filter((slot) => slot.remainingSeats > 0);
+}
+
+/** Vérifie que tout le rendez-vous tient dans une plage ouverte, sans imposer la grille de créneaux. */
+export function isWithinAvailability(args: {
+  date: string;
+  startTime: string;
+  durationMinutes: number;
+  availability: PayloadBookingAvailability[];
+  timeZone: string;
+  now?: Date;
+}): boolean {
+  const start = minutesOfDay(args.startTime);
+  if (start === undefined || !isValidISODate(args.date)) return false;
+
+  const nowAtSite = nowInTimeZone(args.timeZone, args.now ?? new Date());
+  if (
+    args.date < nowAtSite.date ||
+    (args.date === nowAtSite.date && start <= nowAtSite.minutes)
+  ) {
+    return false;
+  }
+
+  const weekday = String(dateWeekday(args.date));
+  const dayAvailability = args.availability.filter((item) => item.weekday === weekday);
+  if (dayAvailability.some((item) => item.closedDates?.some((closed) => closed.date === args.date))) {
+    return false;
+  }
+
+  return dayAvailability.some((item) => {
+    const open = minutesOfDay(item.startTime);
+    const close = minutesOfDay(item.endTime);
+    return (
+      open !== undefined &&
+      close !== undefined &&
+      start >= open &&
+      start + args.durationMinutes <= close
+    );
+  });
+}
+
+export function appointmentsOverlap(
+  firstStart: string,
+  secondStart: string,
+  durationMinutes: number,
+): boolean {
+  const first = minutesOfDay(firstStart);
+  const second = minutesOfDay(secondStart);
+  if (first === undefined || second === undefined) return firstStart === secondStart;
+  return Math.abs(first - second) < durationMinutes;
 }
 
 export function createReservationToken(

@@ -1,15 +1,136 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import Cal, { getCalApi } from "@calcom/embed-react";
 import type { BookingEvent, CalcomConfig } from "../types";
+import {
+  isAppointmentMode,
+  validateAppointmentDetails,
+  type AppointmentErrors,
+  type AppointmentMode,
+} from "../lib/validation";
+import AppointmentModeFields from "../../shared/AppointmentModeFields";
 
 type Props = {
   config: CalcomConfig;
+  privacyUrl: string;
   onEvent?: (event: BookingEvent) => void;
 };
 
+type AppointmentDetails = {
+  mode: AppointmentMode;
+  address: string;
+};
+
+type CalendarProps = Props & {
+  appointmentDetails?: AppointmentDetails;
+};
+
 type CalApi = Awaited<ReturnType<typeof getCalApi>>;
+
+function getAppointmentPrefill(details?: AppointmentDetails): Record<string, string> {
+  if (!details) return {};
+
+  const label =
+    details.mode === "salon"
+      ? "Au salon"
+      : details.mode === "domicile"
+        ? "À domicile"
+        : "En visio";
+  const notes = [
+    `Mode de rendez-vous : ${label}`,
+    ...(details.mode === "domicile"
+      ? [`Adresse du rendez-vous : ${details.address}`]
+      : []),
+  ].join("\n");
+
+  return {
+    notes,
+    "metadata[appointmentMode]": details.mode,
+    ...(details.mode === "domicile" && {
+      "metadata[appointmentAddress]": details.address,
+      location: JSON.stringify({
+        value: "attendeeInPerson",
+        optionValue: details.address,
+      }),
+    }),
+  };
+}
+
+function AppointmentDetailsForm({
+  privacyUrl,
+  onContinue,
+}: {
+  privacyUrl: string;
+  onContinue: (details: AppointmentDetails) => void;
+}) {
+  const [mode, setMode] = useState<AppointmentMode | "">("");
+  const [address, setAddress] = useState("");
+  const [consent, setConsent] = useState(false);
+  const [errors, setErrors] = useState<AppointmentErrors>({});
+  const [consentError, setConsentError] = useState("");
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const nextErrors = validateAppointmentDetails(mode, address);
+    setErrors(nextErrors);
+    setConsentError(consent ? "" : "Vous devez accepter pour continuer.");
+    if (Object.keys(nextErrors).length > 0 || !consent || !isAppointmentMode(mode)) return;
+
+    onContinue({
+      mode,
+      address: mode === "domicile" ? address.trim() : "",
+    });
+  }
+
+  return (
+    <form onSubmit={submit} noValidate>
+      <p className="booking__hint">
+        Choisissez le mode de rendez-vous avant de sélectionner un créneau.
+      </p>
+      <AppointmentModeFields
+        mode={mode}
+        address={address}
+        errors={errors}
+        onModeChange={(nextMode) => {
+          setMode(nextMode);
+          if (nextMode !== "domicile") setAddress("");
+        }}
+        onAddressChange={setAddress}
+      />
+      <div className="booking__field">
+        <div className="booking__consent">
+          <input
+            type="checkbox"
+            id="booking-calcom-consent"
+            name="consent"
+            checked={consent}
+            aria-invalid={consentError ? true : undefined}
+            aria-describedby={consentError ? "booking-calcom-consent-error" : undefined}
+            onChange={(event) => setConsent(event.target.checked)}
+          />
+          <label htmlFor="booking-calcom-consent">
+            J’accepte que mes données soient utilisées pour traiter ma demande.{" "}
+            <a href={privacyUrl} target="_blank" rel="noopener noreferrer">
+              Politique de confidentialité
+            </a>
+          </label>
+        </div>
+        {consentError && (
+          <p id="booking-calcom-consent-error" className="booking__error">
+            <span aria-hidden="true">⚠ </span>
+            {consentError}
+          </p>
+        )}
+      </div>
+      <div className="booking__actions">
+        <button type="submit" className="booking__btn">
+          Continuer vers le calendrier
+        </button>
+      </div>
+    </form>
+  );
+}
 
 // Applique les options d'affichage et le transfert des paramètres d'URL.
 function configureCal(
@@ -71,7 +192,7 @@ function CalcomError() {
   );
 }
 
-function InlineCalcom({ config, onEvent }: Props) {
+function InlineCalcom({ config, onEvent, appointmentDetails }: CalendarProps) {
   const emit = useEmitter(onEvent);
   const { namespace, forwardQueryParams, layout, hideEventTypeDetails } = config;
   const [loading, setLoading] = useState(true);
@@ -128,6 +249,7 @@ function InlineCalcom({ config, onEvent }: Props) {
           calOrigin={config.origin}
           namespace={config.namespace}
           config={{
+            ...getAppointmentPrefill(appointmentDetails),
             ...(config.layout && { layout: config.layout }),
             ...(config.useSlotsViewOnSmallScreen !== undefined && {
               useSlotsViewOnSmallScreen: String(config.useSlotsViewOnSmallScreen),
@@ -142,7 +264,7 @@ function InlineCalcom({ config, onEvent }: Props) {
   );
 }
 
-function PopupCalcom({ config, onEvent }: Props) {
+function PopupCalcom({ config, onEvent, appointmentDetails }: CalendarProps) {
   const emit = useEmitter(onEvent);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
@@ -183,8 +305,10 @@ function PopupCalcom({ config, onEvent }: Props) {
         apiRef.current = api;
       }
 
+      const prefill = getAppointmentPrefill(appointmentDetails);
       api("modal", {
         calLink: config.calLink,
+        ...(Object.keys(prefill).length > 0 && { config: prefill }),
         ...(config.origin && { calOrigin: config.origin }),
       });
       emit("open");
@@ -214,9 +338,26 @@ function PopupCalcom({ config, onEvent }: Props) {
 }
 
 export default function CalcomProvider(props: Props) {
+  const [appointmentDetails, setAppointmentDetails] = useState<AppointmentDetails>();
+  const shouldCollectDetails = props.config.collectAppointmentDetails === true;
+
+  if (shouldCollectDetails && !appointmentDetails) {
+    return (
+      <AppointmentDetailsForm
+        privacyUrl={props.privacyUrl}
+        onContinue={setAppointmentDetails}
+      />
+    );
+  }
+
+  const calendarProps = {
+    ...props,
+    appointmentDetails: shouldCollectDetails ? appointmentDetails : undefined,
+  };
+
   return props.config.display === "inline" ? (
-    <InlineCalcom {...props} />
+    <InlineCalcom {...calendarProps} />
   ) : (
-    <PopupCalcom {...props} />
+    <PopupCalcom {...calendarProps} />
   );
 }
