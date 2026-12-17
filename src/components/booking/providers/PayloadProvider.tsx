@@ -3,12 +3,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Matcher } from "react-day-picker";
 import type { BookingConfig, BookingEvent } from "../types";
+import { toBookingSchedule } from "@/plugins/booking/schedule";
 import type {
   PayloadBookingAvailability,
+  PayloadBookingException,
   PayloadBookingService,
   PayloadBookingSettings,
 } from "@/plugins/booking/types";
-import { addDays, formatLong, startOfDay, toISODate } from "../lib/dates";
+import { addDays, formatLong, isOpenDay, startOfDay, toISODate } from "../lib/dates";
 import {
   isAppointmentMode,
   type AppointmentMode,
@@ -85,6 +87,22 @@ function parseSettings(value: unknown): PayloadBookingSettings | undefined {
   };
 }
 
+function parseExceptions(value: unknown): PayloadBookingException[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item): PayloadBookingException[] =>
+    isRecord(item) &&
+    typeof item.date === "string" &&
+    (item.type === "closed" || item.type === "open")
+      ? [{
+          date: item.date,
+          type: item.type,
+          startTime: optionalString(item.startTime),
+          endTime: optionalString(item.endTime),
+        }]
+      : [],
+  );
+}
+
 function parseServices(value: unknown): PayloadBookingService[] {
   if (!isRecord(value) || !Array.isArray(value.docs)) return [];
   return value.docs.flatMap((item) => {
@@ -108,6 +126,7 @@ function parseServices(value: unknown): PayloadBookingService[] {
       paymentMode: item.paymentMode === "half" ? "half" : "full",
       capacityPerSlot: item.capacityPerSlot,
       active: item.active === true,
+      exceptions: parseExceptions(item.exceptions),
     }];
   });
 }
@@ -387,19 +406,10 @@ export default function PayloadProvider({ config, onEvent, onSettings }: Props) 
   const today = startOfDay(new Date());
   const minDate = addDays(today, settings?.minDelayDays ?? 0);
   const maxDate = addDays(today, settings?.maxAdvanceDays ?? 90);
-  const disabled: Matcher[] = useMemo(() => [
-    { before: minDate },
-    { after: maxDate },
-    (day) => {
-      const weekday = String(day.getDay());
-      const hours = availability.filter(
-        (item) => item.weekday === weekday,
-      );
-      if (!hours.length) return true;
-      const iso = toISODate(day);
-      return hours.some((item) => item.closedDates?.some((closed) => closed.date === iso));
-    },
-  ], [availability, maxDate, minDate]);
+  const disabled: Matcher[] = useMemo(() => {
+    const schedule = toBookingSchedule(availability, service?.exceptions);
+    return [{ before: minDate }, { after: maxDate }, (day) => !isOpenDay(day, schedule)];
+  }, [availability, maxDate, minDate, service]);
 
   useEffect(() => {
     if (previousStep.current !== step) {

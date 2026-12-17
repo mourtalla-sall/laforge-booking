@@ -1,4 +1,12 @@
-import type { CollectionConfig, Config, Endpoint, GlobalConfig, PayloadRequest, Plugin } from "payload";
+import {
+  APIError,
+  type CollectionConfig,
+  type Config,
+  type Endpoint,
+  type GlobalConfig,
+  type PayloadRequest,
+  type Plugin,
+} from "payload";
 import Stripe from "stripe";
 import {
   isAppointmentMode,
@@ -53,6 +61,9 @@ const settingsSlug = "booking-settings";
 const slotTokenTTLMinutes = 30;
 const emailAdapterError = "Configure un adaptateur e-mail dans Payload avant d’accepter les réservations.";
 
+const defaultOpenWeekdays = ["1", "2", "3", "4", "5"] as const;
+const defaultOpeningHours = { startTime: "09:00", endTime: "18:00" };
+
 const adminOnly = ({ req }: { req: { user?: unknown } }) => Boolean(req.user);
 
 function appointmentModeLabel(mode: PayloadBookingReservation["appointmentMode"]): string {
@@ -75,6 +86,53 @@ export function withValidationDeadline(message: string | null | undefined): stri
     : `${text} L’établissement vous répondra sous 24 h.`;
 }
 
+/** Lit le paiement chez Stripe, pour confirmer une réservation même si le webhook n’est pas arrivé. */
+async function getPaidCheckout(
+  req: PayloadRequest,
+  reservation: Partial<PayloadBookingReservation>,
+): Promise<{ paymentIntentId?: string }> {
+  const refuse = (message: string) => new APIError(message, 409, undefined, true);
+  if (!reservation.stripeCheckoutSessionId) {
+    throw refuse("Aucun paiement Stripe n’est associé à cette réservation.");
+  }
+
+  let session: Stripe.Checkout.Session;
+  try {
+    const settings = await req.payload.findGlobal({
+      slug: settingsSlug,
+      overrideAccess: true,
+      req,
+    });
+    session = await getBookingStripe(
+      settings,
+      reservation.stripeAccountId,
+    ).checkout.sessions.retrieve(
+      reservation.stripeCheckoutSessionId,
+      {},
+      getBookingStripeRequestOptions(settings, reservation.stripeAccountId),
+    );
+  } catch (error) {
+    req.payload.logger.error({ err: error }, "Failed to check a booking payment with Stripe.");
+    throw refuse("Impossible de vérifier le paiement auprès de Stripe. Réessaie dans un instant.");
+  }
+
+  if (session.payment_status !== "paid") {
+    throw refuse("Le client n’a pas encore payé : la réservation ne peut pas être confirmée.");
+  }
+  if (
+    session.amount_total !== reservation.paymentAmount ||
+    session.currency?.toLowerCase() !== reservation.paymentCurrency?.toLowerCase()
+  ) {
+    throw refuse("Le montant payé chez Stripe ne correspond pas à celui de la réservation.");
+  }
+  return {
+    paymentIntentId:
+      typeof session.payment_intent === "string"
+        ? session.payment_intent
+        : session.payment_intent?.id,
+  };
+}
+
 async function isBookingEnabled(req: PayloadRequest): Promise<boolean> {
   const settings = await req.payload.findGlobal({
     slug: settingsSlug,
@@ -88,8 +146,9 @@ const bookingServices: CollectionConfig<"booking-services"> = {
   slug: serviceSlug,
   admin: {
     useAsTitle: "title",
-    defaultColumns: ["title", "durationMinutes", "price", "capacityPerSlot", "active"],
+    defaultColumns: ["title", "durationMinutes", "price", "capacityPerSlot", "active", "actions"],
     group: "Réservations",
+    description: "Une nouvelle prestation est ouverte du lundi au vendredi, de 9h à 18h. Modifie ces horaires dans Booking Availabilities.",
   },
   access: {
     read: async ({ req }) => {
@@ -177,7 +236,123 @@ const bookingServices: CollectionConfig<"booking-services"> = {
       defaultValue: true,
       required: true,
     },
+    {
+      name: "exceptions",
+      label: "Jours d’exception",
+      labels: { singular: "Jour d’exception", plural: "Jours d’exception" },
+      type: "array",
+      admin: {
+        description: "Ferme une date (jour férié, congés) ou ouvre-la exceptionnellement, par exemple un samedi. Remplace les horaires habituels ce jour-là.",
+      },
+      fields: [
+        {
+          name: "date",
+          label: "Date",
+          type: "text",
+          required: true,
+          admin: { placeholder: "AAAA-MM-JJ" },
+          validate: (value: unknown) =>
+            typeof value === "string" && isValidISODate(value)
+              ? true
+              : "Utilise une date valide au format AAAA-MM-JJ.",
+        },
+        {
+          name: "type",
+          label: "Ce jour-là",
+          type: "select",
+          required: true,
+          defaultValue: "closed",
+          options: [
+            { label: "Fermé", value: "closed" },
+            { label: "Ouvert exceptionnellement", value: "open" },
+          ],
+        },
+        {
+          name: "startTime",
+          label: "Ouverture",
+          type: "text",
+          defaultValue: defaultOpeningHours.startTime,
+          admin: {
+            placeholder: "09:00",
+            condition: (_, siblingData) => siblingData?.type === "open",
+          },
+          validate: (value: unknown) =>
+            typeof value === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(value)
+              ? true
+              : "Utilise le format HH:mm, par exemple 09:00.",
+        },
+        {
+          name: "endTime",
+          label: "Fermeture",
+          type: "text",
+          defaultValue: defaultOpeningHours.endTime,
+          admin: {
+            placeholder: "18:00",
+            condition: (_, siblingData) => siblingData?.type === "open",
+          },
+          validate: (value: unknown, { siblingData }: { siblingData: unknown }) => {
+            if (typeof value !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) {
+              return "Utilise le format HH:mm, par exemple 18:00.";
+            }
+            const start = isRecord(siblingData) ? siblingData.startTime : undefined;
+            return typeof start === "string" && value <= start
+              ? "L’heure de fermeture doit être après l’heure d’ouverture."
+              : true;
+          },
+        },
+      ],
+    },
+    {
+      name: "actions",
+      label: "Actions",
+      type: "ui",
+      admin: {
+        components: { Cell: "@/plugins/booking/ServiceActionsCell#ServiceActionsCell" },
+        disableListColumn: false,
+      },
+    },
   ],
+  hooks: {
+    beforeDelete: [
+      async ({ id, req }) => {
+        const reservations = await req.payload.count({
+          collection: reservationSlug,
+          where: { service: { equals: id } },
+          overrideAccess: true,
+          req,
+        });
+        if (reservations.totalDocs > 0) {
+          throw new APIError(
+            "Cette prestation a des réservations, elle ne peut pas être supprimée. Pour la retirer du site, décoche « Proposer cette prestation ».",
+            409,
+            undefined,
+            true,
+          );
+        }
+        // La base refuse de supprimer une prestation encore liée à des horaires.
+        await req.payload.delete({
+          collection: availabilitySlug,
+          where: { service: { equals: id } },
+          overrideAccess: true,
+          req,
+        });
+      },
+    ],
+    afterChange: [
+      async ({ doc, operation, req }) => {
+        if (operation !== "create") return doc;
+        for (const weekday of defaultOpenWeekdays) {
+          await req.payload.create({
+            collection: availabilitySlug,
+            data: { service: doc.id, weekday, ...defaultOpeningHours },
+            overrideAccess: true,
+            req,
+          });
+        }
+        return doc;
+      },
+    ],
+  },
 };
 
 const bookingAvailability: CollectionConfig<"booking-availability"> = {
@@ -186,7 +361,7 @@ const bookingAvailability: CollectionConfig<"booking-availability"> = {
     useAsTitle: "startTime",
     defaultColumns: ["service", "weekday", "startTime", "endTime"],
     group: "Réservations",
-    description: "Ajoute une ligne par plage horaire. Les fermetures indiquées bloquent toute la journée.",
+    description: "Horaires habituels : une ligne par jour et par plage. Pour une date précise, utilise plutôt les jours d’exception de la prestation.",
   },
   access: {
     read: async ({ req }) => req.user ? true : isBookingEnabled(req),
@@ -472,7 +647,7 @@ const bookingReservations: CollectionConfig<"booking-reservations"> = {
   ],
   hooks: {
     beforeChange: [
-      ({ data, operation, originalDoc }) => {
+      async ({ data, operation, originalDoc, req }) => {
         const nextStatus = data.status ?? originalDoc?.status;
         const nextPaymentStatus = data.paymentStatus ?? originalDoc?.paymentStatus;
         if (
@@ -483,7 +658,9 @@ const bookingReservations: CollectionConfig<"booking-reservations"> = {
           throw new Error("Une réservation annulée ne peut pas être réactivée. Crée une nouvelle réservation.");
         }
         if (nextStatus === "confirmed" && nextPaymentStatus === "pending") {
-          throw new Error("Le paiement doit être confirmé avant de valider la réservation.");
+          const { paymentIntentId } = await getPaidCheckout(req, { ...originalDoc, ...data });
+          data.paymentStatus = "paid";
+          data.stripePaymentIntentId = paymentIntentId;
         }
         // Uniquement à l’entrée dans l’état « annulée et payée », ou pour relancer un échec :
         // sinon l’enregistrement du résultat du remboursement serait lui-même écrasé.
@@ -603,7 +780,9 @@ const bookingReservations: CollectionConfig<"booking-reservations"> = {
 
         const needsOwnerAction =
           doc.status !== "cancelled" &&
-          ((operation === "create" && doc.status !== "pending_payment") || paymentCompleted);
+          // Confirmée à la main : l’établissement vient de la traiter, inutile de la lui signaler.
+          ((operation === "create" && doc.status !== "pending_payment") ||
+            (paymentCompleted && !req.user));
         if (needsOwnerAction && settings.notificationEmail) {
           emails.push(
             req.payload.sendEmail({
@@ -624,6 +803,36 @@ const bookingReservations: CollectionConfig<"booking-reservations"> = {
           if (result.status === "rejected") {
             req.payload.logger.error({ err: result.reason }, "A booking notification email failed.");
           }
+        }
+        return doc;
+      },
+      // Paiement constaté en confirmant à la main : le webhook Stripe, qui transmet d’habitude
+      // la demande, peut ne jamais arriver.
+      async ({ doc, operation, previousDoc, req }) => {
+        if (
+          operation !== "update" ||
+          !req.user ||
+          previousDoc.paymentStatus !== "pending" ||
+          doc.paymentStatus !== "paid" ||
+          doc.provider !== "request" ||
+          doc.requestWebhookSentAt
+        ) {
+          return doc;
+        }
+        try {
+          const settings = await req.payload.findGlobal({
+            slug: settingsSlug,
+            overrideAccess: true,
+            req,
+          });
+          if (settings.requestWebhookUrl) {
+            await forwardRequestToWebhook(req, doc, settings.requestWebhookUrl);
+          }
+        } catch (error) {
+          req.payload.logger.error(
+            { err: error, reservationId: doc.id },
+            "Failed to forward a manually confirmed booking.",
+          );
         }
         return doc;
       },
@@ -1247,7 +1456,7 @@ export const stripeWebhookEndpoint: Endpoint = {
           status:
             reservation.status === "cancelled"
               ? "cancelled"
-              : settings.autoConfirm
+              : settings.autoConfirm || reservation.status === "confirmed"
                 ? "confirmed"
                 : "pending",
         },
@@ -1347,6 +1556,7 @@ async function loadSlots(
       durationMinutes: service.durationMinutes,
       capacityPerSlot: service.capacityPerSlot,
       availability,
+      exceptions: service.exceptions,
       reservations,
       timeZone,
     }),
@@ -1825,6 +2035,7 @@ export const createRequestCheckoutEndpoint: Endpoint = {
           startTime,
           durationMinutes: service.durationMinutes,
           availability,
+          exceptions: service.exceptions,
           timeZone: bookingSettings.timeZone,
         })
       ) {

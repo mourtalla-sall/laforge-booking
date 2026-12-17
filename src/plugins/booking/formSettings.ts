@@ -2,6 +2,7 @@ import { getPayload } from "payload";
 import type { BookingService as FormService } from "@/components/booking/types";
 import type { BookingSetting } from "@/payload-types";
 import payloadConfig from "@/payload.config";
+import { toBookingSchedule } from "./schedule";
 import type { PayloadBookingAvailability, PayloadBookingService } from "./types";
 
 export type BookingFormToggle = "demoRequestEnabled" | "calcomDemoEnabled";
@@ -43,15 +44,7 @@ export function toRequestFormServices(
         duration: service.durationMinutes,
         price: displayedPrice(service),
         paymentRequired: service.paymentRequired === true,
-        schedule: {
-          openDays: [...new Set(hours.map((item) => Number(item.weekday)))],
-          // Comme pour le calcul des créneaux, une fermeture ne vaut que pour le jour de sa plage.
-          closedDates: hours.flatMap((item) =>
-            (item.closedDates ?? [])
-              .map((closed) => closed.date)
-              .filter((date) => String(new Date(`${date}T00:00:00.000Z`).getUTCDay()) === item.weekday),
-          ),
-        },
+        schedule: toBookingSchedule(hours, service.exceptions),
       },
     ];
   });

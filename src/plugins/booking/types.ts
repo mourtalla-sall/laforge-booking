@@ -10,6 +10,15 @@ export type PayloadBookingService = {
   paymentMode?: "full" | "half" | null;
   capacityPerSlot: number;
   active: boolean;
+  exceptions?: PayloadBookingException[] | null;
+};
+
+export type PayloadBookingException = {
+  date: string;
+  type: "closed" | "open";
+  startTime?: string | null;
+  endTime?: string | null;
+  id?: string | null;
 };
 
 export type PayloadBookingAvailability = {

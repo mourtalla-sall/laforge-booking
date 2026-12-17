@@ -8,13 +8,14 @@ import type {
 const stripe = vi.hoisted(() => ({
   refund: vi.fn(),
   expire: vi.fn(),
+  retrieve: vi.fn(),
   event: vi.fn(),
 }));
 
 vi.mock("stripe", () => ({
   default: class {
     refunds = { create: stripe.refund };
-    checkout = { sessions: { expire: stripe.expire } };
+    checkout = { sessions: { expire: stripe.expire, retrieve: stripe.retrieve } };
     webhooks = { constructEvent: stripe.event };
   },
 }));
@@ -100,6 +101,74 @@ beforeEach(() => {
   stripe.refund.mockReset().mockResolvedValue({ id: "re_1" });
   stripe.expire.mockReset().mockResolvedValue({ id: "cs_1" });
   stripe.event.mockReset();
+  stripe.retrieve.mockReset();
+});
+
+describe("Manual confirmation of a booking awaiting payment", () => {
+  const awaiting = { status: "pending_payment", paymentStatus: "pending", provider: "request" };
+  const paidSession = {
+    id: "cs_1", payment_status: "paid", amount_total: 7000, currency: "eur", payment_intent: "pi_1",
+    metadata: { bookingReservationId: "7" },
+  };
+
+  it("confirms once Stripe reports the payment, and a late webhook changes nothing", async () => {
+    const fetchMock = vi.fn(async () => new Response("ok"));
+    vi.stubGlobal("fetch", fetchMock);
+    stripe.retrieve.mockResolvedValue(paidSession);
+    const { req, sendEmail, state, update } = await setup(awaiting);
+    (req as unknown as Doc).user = { id: 1 };
+
+    try {
+      await update({ data: { status: "confirmed" } });
+      expect(state.doc).toMatchObject({
+        status: "confirmed", paymentStatus: "paid", stripePaymentIntentId: "pi_1",
+      });
+      expect(state.doc.requestWebhookSentAt).toBeTruthy();
+      expect(sendEmail).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ to: "client@example.com", subject: "Réservation confirmée" }),
+      );
+
+      stripe.event.mockReturnValue({
+        id: "evt_1", type: "checkout.session.completed", data: { object: paidSession },
+      });
+      expect((await stripeWebhookEndpoint.handler(req)).status).toBe(200);
+      expect(state.doc.status).toBe("confirmed");
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("keeps a confirmed booking confirmed when the webhook retries the forwarding", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("ok")));
+    const { req, state } = await setup({ ...awaiting, status: "confirmed", paymentStatus: "paid" });
+    stripe.event.mockReturnValue({
+      id: "evt_1", type: "checkout.session.completed", data: { object: paidSession },
+    });
+    try {
+      await stripeWebhookEndpoint.handler(req);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(state.doc.status).toBe("confirmed");
+  });
+
+  it.each([
+    ["unpaid", { ...paidSession, payment_status: "unpaid" }, "pas encore payé"],
+    ["paid with another amount", { ...paidSession, amount_total: 1 }, "ne correspond pas"],
+  ])("refuses a booking %s", async (_, session, message) => {
+    stripe.retrieve.mockResolvedValue(session);
+    const { sendEmail, state, update } = await setup(awaiting);
+    await expect(update({ data: { status: "confirmed" } })).rejects.toThrow(message);
+    expect(state.doc.status).toBe("pending_payment");
+    expect(sendEmail).not.toHaveBeenCalled();
+  });
+
+  it("refuses when Stripe cannot be reached", async () => {
+    stripe.retrieve.mockRejectedValue(new Error("network"));
+    const { update } = await setup(awaiting);
+    await expect(update({ data: { status: "confirmed" } })).rejects.toThrow("Impossible de vérifier");
+  });
 });
 
 describe("Cancelled booking payments", () => {

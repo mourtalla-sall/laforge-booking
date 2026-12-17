@@ -173,6 +173,8 @@ export interface Media {
   focalY?: number | null;
 }
 /**
+ * Une nouvelle prestation est ouverte du lundi au vendredi, de 9h à 18h. Modifie ces horaires dans Booking Availabilities.
+ *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "booking-services".
  */
@@ -194,11 +196,23 @@ export interface BookingService {
   paymentMode?: ('full' | 'half') | null;
   capacityPerSlot: number;
   active: boolean;
+  /**
+   * Ferme une date (jour férié, congés) ou ouvre-la exceptionnellement, par exemple un samedi. Remplace les horaires habituels ce jour-là.
+   */
+  exceptions?:
+    | {
+        date: string;
+        type: 'closed' | 'open';
+        startTime?: string | null;
+        endTime?: string | null;
+        id?: string | null;
+      }[]
+    | null;
   updatedAt: string;
   createdAt: string;
 }
 /**
- * Ajoute une ligne par plage horaire. Les fermetures indiquées bloquent toute la journée.
+ * Horaires habituels : une ligne par jour et par plage. Pour une date précise, utilise plutôt les jours d’exception de la prestation.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "booking-availability".
@@ -413,6 +427,15 @@ export interface BookingServicesSelect<T extends boolean = true> {
   paymentMode?: T;
   capacityPerSlot?: T;
   active?: T;
+  exceptions?:
+    | T
+    | {
+        date?: T;
+        type?: T;
+        startTime?: T;
+        endTime?: T;
+        id?: T;
+      };
   updatedAt?: T;
   createdAt?: T;
 }
