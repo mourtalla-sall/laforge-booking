@@ -17,14 +17,15 @@ export default function Booking({ config }: { config: BookingConfig }) {
   // Module désactivé pour ce site : rien n'est affiché
   if (config.enabled === false) return null;
 
+  // Les réglages passés par le site priment sur ceux de l’administration.
   const t = {
     ...config.theme,
-    primary: payloadSettings?.theme?.primary ?? config.theme?.primary,
-    onPrimary: payloadSettings?.theme?.onPrimary ?? config.theme?.onPrimary,
-    background: payloadSettings?.theme?.background ?? config.theme?.background,
-    text: payloadSettings?.theme?.text ?? config.theme?.text,
-    radius: payloadSettings?.theme?.radius ?? config.theme?.radius,
-    font: payloadSettings?.theme?.font ?? config.theme?.font,
+    primary: config.theme?.primary ?? payloadSettings?.theme?.primary,
+    onPrimary: config.theme?.onPrimary ?? payloadSettings?.theme?.onPrimary,
+    background: config.theme?.background ?? payloadSettings?.theme?.background,
+    text: config.theme?.text ?? payloadSettings?.theme?.text,
+    radius: config.theme?.radius ?? payloadSettings?.theme?.radius,
+    font: config.theme?.font ?? payloadSettings?.theme?.font,
   };
   const layout = config.layout ?? {};
 
@@ -72,7 +73,7 @@ export default function Booking({ config }: { config: BookingConfig }) {
         <div className="booking__panel">
           <h2 id={titleId} className="booking__title">
             {config.provider === "payload"
-              ? payloadSettings?.title || config.title || "Prendre rendez-vous"
+              ? config.title || payloadSettings?.title || "Prendre rendez-vous"
               : config.title ?? "Prendre rendez-vous"}
           </h2>
 

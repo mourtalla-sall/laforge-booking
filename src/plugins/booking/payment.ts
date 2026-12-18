@@ -120,6 +120,8 @@ export async function createBookingCheckoutSession(
     amountCents: number;
     currency: string;
     paymentMode: BookingPaymentMode;
+    /** Page du site client où revenir après le paiement (déjà validée). */
+    returnUrl?: string;
   },
 ): Promise<Stripe.Checkout.Session> {
   if (!Number.isSafeInteger(args.amountCents) || args.amountCents <= 0) {
@@ -128,6 +130,7 @@ export async function createBookingCheckoutSession(
 
   const publicUrl = getBookingPublicUrl();
   const reservationId = String(args.reservationId);
+  const returnParam = args.returnUrl ? `&return=${encodeURIComponent(args.returnUrl)}` : "";
   const description =
     args.paymentMode === "half" ? "Acompte de 50 %" : "Paiement complet";
 
@@ -150,8 +153,8 @@ export async function createBookingCheckoutSession(
       payment_intent_data: {
         metadata: { bookingReservationId: reservationId },
       },
-      success_url: `${publicUrl}/booking/payment/success?session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${publicUrl}/booking/payment/cancelled?reservation_id=${encodeURIComponent(reservationId)}`,
+      success_url: `${publicUrl}/booking/payment/success?session_id={CHECKOUT_SESSION_ID}${returnParam}`,
+      cancel_url: `${publicUrl}/booking/payment/cancelled?reservation_id=${encodeURIComponent(reservationId)}${returnParam}`,
     },
     {
       ...requestOptions,

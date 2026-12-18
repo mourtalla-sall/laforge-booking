@@ -1,6 +1,12 @@
 import Link from "next/link";
+import { getAllowedReturnUrl } from "@/plugins/booking/embed";
 
-export default function BookingPaymentCancelledPage() {
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+export default async function BookingPaymentCancelledPage({ searchParams }: { searchParams: SearchParams }) {
+  const value = (await searchParams).return;
+  // Réservation faite depuis le site d’un client : on y renvoie la personne.
+  const returnUrl = getAllowedReturnUrl(Array.isArray(value) ? value[0] : value);
   return (
     <main style={{ maxWidth: 640, margin: "4rem auto", padding: "0 1rem" }}>
       <section className="booking__banner booking__banner--info">
@@ -10,7 +16,11 @@ export default function BookingPaymentCancelledPage() {
           temporairement et sera libéré à l’expiration du paiement, au plus tard
           dans 30 minutes.
         </p>
-        <Link href="/">Retour à l’accueil</Link>
+        {returnUrl ? (
+          <a href={returnUrl}>Retour au site</a>
+        ) : (
+          <Link href="/">Retour à l’accueil</Link>
+        )}
       </section>
     </main>
   );

@@ -266,7 +266,9 @@ export default function RequestProvider({ config }: Props) {
       const res = await fetch(req.paymentEndpoint ?? req.endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(
+          req.paymentEndpoint ? { ...payload, returnUrl: config.returnUrl } : payload,
+        ),
       });
       const result = await responseJson(res);
       if (!res.ok) {
@@ -281,7 +283,8 @@ export default function RequestProvider({ config }: Props) {
       if (req.paymentEndpoint) {
         const checkoutUrl = getCheckoutUrl(result);
         if (checkoutUrl) {
-          window.location.assign(checkoutUrl);
+          if (config.onCheckout) config.onCheckout(checkoutUrl);
+          else window.location.assign(checkoutUrl);
           return;
         }
       }

@@ -22,6 +22,7 @@ Dans `.env`, remplis ces variables :
 | `PAYLOAD_SECRET` | Une longue chaîne aléatoire |
 | `SMTP_USER` | L'adresse Gmail qui envoie les e-mails |
 | `SMTP_PASS` | Un [mot de passe d'application Google](https://myaccount.google.com/apppasswords), pas le mot de passe du compte |
+| `BOOKING_EMBED_ORIGINS` | Facultatif : sites autorisés à afficher le module ([voir plus bas](#ajouter-le-module-à-un-site-nextjs-ou-astro-existant)) |
 
 **L'e-mail est obligatoire :** sans `SMTP_USER` et `SMTP_PASS`, le site s'ouvre mais refuse toutes les réservations.
 
@@ -63,6 +64,44 @@ import Booking from "@/components/booking/Booking";
 
 <Booking config={{ provider: "payload", privacyUrl: "/confidentialite" }} />
 ```
+
+## Ajouter le module à un site Next.js ou Astro existant
+
+Ce serveur garde l'administration, les e-mails et Stripe. Le site du client n'affiche qu'un bloc, avec deux lignes de code, sans rien installer.
+
+1. Dans le `.env` de ce serveur, autorise l'adresse du site client (plusieurs adresses séparées par des virgules), puis redémarre :
+
+   ```env
+   BOOKING_EMBED_ORIGINS=https://site-du-client.fr,http://localhost:4321
+   ```
+
+2. Dans le site client, à l'endroit voulu (remplace `https://reservation.exemple.fr` par l'adresse de ce serveur) :
+
+   **Next.js** (`app/reserver/page.tsx` par exemple)
+
+   ```tsx
+   import Script from "next/script";
+
+   export default function Page() {
+     return (
+       <>
+         <div data-laforge-booking data-primary="#1F4E4A" />
+         <Script src="https://reservation.exemple.fr/embed.js" strategy="afterInteractive" />
+       </>
+     );
+   }
+   ```
+
+   **Astro** (`src/pages/reserver.astro` par exemple)
+
+   ```astro
+   <div data-laforge-booking data-primary="#1F4E4A"></div>
+   <script is:inline src="https://reservation.exemple.fr/embed.js" async></script>
+   ```
+
+Options facultatives sur le bloc : `data-primary` (couleur, ex. `#1F4E4A`), `data-radius` (arrondi, ex. `12px`), `data-title` (titre). Sans elles, les réglages de l'administration s'appliquent.
+
+Le bloc prend la hauteur de son contenu. Pour payer, le client passe sur Stripe, puis un lien « Retour au site » le ramène sur la page de départ. Un site absent de `BOOKING_EMBED_ORIGINS` ne peut pas afficher le module.
 
 ## Paiement (facultatif)
 

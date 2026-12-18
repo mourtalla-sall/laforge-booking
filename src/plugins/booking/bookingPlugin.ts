@@ -8,6 +8,7 @@ import {
   type Plugin,
 } from "payload";
 import Stripe from "stripe";
+import { getAllowedReturnUrl } from "./embed";
 import {
   isAppointmentMode,
   validate,
@@ -1200,6 +1201,7 @@ async function createCheckoutForReservation(
   service: PayloadBookingService,
   email: string,
   settings: PayloadBookingSettings,
+  returnUrl?: string,
 ) {
   const paymentMode = service.paymentMode === "half" ? "half" : "full";
   const amountCents = calculateBookingPaymentAmount(service.priceAmount ?? 0, paymentMode);
@@ -1215,6 +1217,7 @@ async function createCheckoutForReservation(
       amountCents,
       currency: "eur",
       paymentMode,
+      returnUrl,
     },
   );
 
@@ -1989,6 +1992,7 @@ export const createRequestCheckoutEndpoint: Endpoint = {
               service,
               existing.email,
               settings,
+              getAllowedReturnUrl(body.returnUrl),
             );
             return Response.json({ checkoutUrl }, { status: 200 });
           }
@@ -2117,6 +2121,7 @@ export const createRequestCheckoutEndpoint: Endpoint = {
             service,
             email,
             settings,
+            getAllowedReturnUrl(body.returnUrl),
           );
           return Response.json(
             { checkoutUrl, status: "pending_payment" },
@@ -2312,6 +2317,7 @@ export const createBookingEndpoint: Endpoint = {
               initial.service,
               existing.email,
               settings,
+              getAllowedReturnUrl(body.returnUrl),
             );
             return Response.json({ checkoutUrl }, { status: 200 });
           }
@@ -2414,6 +2420,7 @@ export const createBookingEndpoint: Endpoint = {
                 initial.service,
                 email,
                 settings,
+                getAllowedReturnUrl(body.returnUrl),
               );
               return Response.json(
                 { checkoutUrl, status: "pending_payment" },

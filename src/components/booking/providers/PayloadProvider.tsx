@@ -509,6 +509,7 @@ export default function PayloadProvider({ config, onEvent, onSettings }: Props) 
           consent: values.consent,
           honeypot: meta.spam ? "filled" : "",
           reservationToken,
+          returnUrl: config.returnUrl,
         }),
       });
       const reply = await responseJson(response);
@@ -544,7 +545,8 @@ export default function PayloadProvider({ config, onEvent, onSettings }: Props) 
           if (checkoutUrl.protocol !== "https:" || checkoutUrl.hostname !== "checkout.stripe.com") {
             throw new Error("Le lien de paiement reçu n’est pas valide.");
           }
-          window.location.assign(checkoutUrl.toString());
+          if (config.onCheckout) config.onCheckout(checkoutUrl.toString());
+          else window.location.assign(checkoutUrl.toString());
           return;
         }
         throw new Error(messageFrom(reply, "La réservation n’a pas pu être enregistrée."));

@@ -94,6 +94,10 @@ export type BookingConfig = {
   footnote?: string; // AJOUT : ex. "Confirmation sous 24 h"
   className?: string; // AJOUT : classe pour surcharger le CSS depuis le site
   onEvent?: (e: BookingEvent) => void;
+  /** Intégration iframe : page du site client où revenir après le paiement. */
+  returnUrl?: string;
+  /** Remplace la redirection vers Stripe (ex. l’iframe demande au site parent de l’ouvrir). */
+  onCheckout?: (url: string) => void;
   fallback?: { phone?: string; email?: string };
 };
 
